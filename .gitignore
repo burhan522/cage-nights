@@ -1,0 +1,6 @@
+/target
+/port/design/out
+/port/design/svg
+__pycache__
+*.log
+/dist

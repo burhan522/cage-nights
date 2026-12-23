@@ -1,0 +1,23 @@
+[package]
+name = "cage-nights"
+description = "Underground cage fights for PengVIn"
+version = "0.6.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+pengvin-mod = { path = "crates/pengvin-mod" }
+
+[build-dependencies]
+cc = { version = "1.11.3", features = ["parallel"] }
+
+[profile.quick]
+inherits = "release"
+lto = "off"
+incremental = true
+
+[workspace]
