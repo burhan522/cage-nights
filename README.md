@@ -22,9 +22,9 @@ Taken in play with 0.5.0 and 0.5.1, cropped and brightened.
 
 ## What you do
 
-Between 22:00 and 04:00 there are three pins on the map. Go to one and talk to Marguerite.
+Between 22:00 and 04:00 there are six pins on the map. Go to one and talk to Marguerite.
 
-- **Fight card**: a night of fights with a purse for each win, up to the main event. You can bet on yourself.
+- **Fight card**: a night of fights with a purse for each win, up to the main event. You can bet on yourself. Bets and entry fees are paid in cash, not from BuckMe.
 - **Undercard**: two others fight first. Watch, or bet on one of them at the ring. Talk to Marguerite to skip it and fight yourself.
 - **Survival** ($100): six rounds, three opponents each. Take the pot after a round or go on.
 - **Survival Hardcore** ($250): no last round. Every round they have more health, hit harder and come faster.
@@ -43,12 +43,12 @@ stay out of the ring.
 
 Everything is under **Mods > Cage Nights**, among them **Difficulty** (1 to 100, 100 cannot be knocked out), who you meet
 (mixed, men, women), damage, toughness, betting, referee, music, the size of the display and the
-colour of the badge on the map. **Fights stay off your record** keeps punches in the ring out of your criminal profile.
+colour of the badge on the map. **Fights stay off your record** keeps your criminal profile as it is from bell to bell of your own bouts and for three seconds after. It cannot tell a punch in the ring from anything else you do in that time.
 **The game's own messages** shows notices and subtitles the way the game does; off, the mod draws them itself.
 
 ## Install
 
-There is no ready-made download yet, so build it first (below). Copy the folder `dist/cage-nights` into PengVIn's `mods` folder and switch the mod on in the launcher.
+Take the zip from the [releases](https://github.com/burhan522/cage-nights/releases) or build it yourself (below). Copy the folder `dist/cage-nights` into PengVIn's `mods` folder and switch the mod on in the launcher.
 
 ## Build
 
@@ -57,9 +57,10 @@ You need the Rust toolchain named in `rust-toolchain.toml` and a C++20 compiler.
 
 ## Status
 
-Made for game version 1.0.2.1. Single player only. It is young, and 0.5.3 has not been played through yet: the
-club music and the way opponents get up were reworked after 0.5.1. If something goes wrong, switch on **Test log**, let it happen
-again and send `cage-nights.log` from the mod's data folder along with your report.
+Made for game version 1.0.2.1. Single player only. 0.6.1 has been tested in the game, though not at every venue. If something goes wrong, switch on
+**Test log**, let it happen again and send `cage-nights.log` from the mod's data folder along with your report.
+
+E, Q and the D-pad keep their usual meaning in the game: near the host and the ring one press can do both.
 
 ## Licence
 

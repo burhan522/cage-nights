@@ -14,6 +14,13 @@ const RVA_COPY: usize = 0x08D_04C0;
 const RVA_DESTROY: usize = 0x000_4380;
 const RVA_BALANCE: usize = 0x0B7_C9E0;
 const RVA_PLAYER: usize = 0xAB5_6E38;
+/// The game's own cash credit. It makes the cash item when the wallet has none. Found by worldsmith, woxa99 and Kerosene.
+const RVA_CREDIT: usize = 0x11F_C930;
+const CREDIT_HEAD: [u8; 8] = [0x4d, 0x85, 0xc9, 0x0f, 0x8f, 0xa7, 0x7e, 0xcc];
+const RVA_NO_TRANSACTION: usize = 0xAB3_CD80;
+const CREDIT_REASON: u32 = 0xBC94_03C8;
+/// The most the game lets a character carry.
+const POCKET: i64 = 20_000;
 
 #[repr(C, align(16))]
 struct Callback {
@@ -89,22 +96,87 @@ fn verify(mem: &Memory, base: usize) -> bool {
     .all(|(rva, bytes)| read::<8>(mem, (base + rva) as u64) == Some(bytes))
 }
 
-#[allow(dead_code)]
-pub(crate) fn add(host: Host, amount: i64) -> Result<(i64, i64), &'static str> {
+/// Pays into the wallet. Returns how much went in: an empty wallet takes at most what the game lets a character carry.
+pub(crate) fn add(host: Host, amount: i64) -> Result<i64, &'static str> {
     if amount < 1 {
         return Err("Wallet amount must be positive");
     }
-    adjust(host, amount)
+    match adjust(host, amount) {
+        Err(NO_CASH) => credit(host, amount.min(POCKET)),
+        done => done.map(|()| amount),
+    }
 }
 
-pub(crate) fn remove(host: Host, amount: i64) -> Result<(i64, i64), &'static str> {
+pub(crate) fn remove(host: Host, amount: i64) -> Result<i64, &'static str> {
     if amount < 1 {
         return Err("Wallet amount must be positive");
     }
-    adjust(host, -amount)
+    adjust(host, -amount).map(|()| amount)
 }
 
-fn adjust(host: Host, delta: i64) -> Result<(i64, i64), &'static str> {
+const NO_CASH: &str = "Wallet has no cash item";
+
+/// The player's inventory with its id and storage, once the game says it can be used.
+fn inventory(mem: &Memory, base: usize) -> Result<u64, &'static str> {
+    let player = read::<8>(mem, (base + RVA_PLAYER) as u64)
+        .map(u64::from_le_bytes)
+        .filter(|&address| address != 0)
+        .ok_or("Wallet player unavailable")?;
+    let handle = read::<4>(mem, player + 0x9c)
+        .map(u32::from_le_bytes)
+        .filter(|&handle| handle != 0)
+        .ok_or("Wallet owner handle unavailable")?;
+    let ped = unsafe { mem.call_win64(base + RVA_ENTITY, &[u64::from(handle)]) }
+        .ok()
+        .filter(|&ped| ped != 0)
+        .ok_or("Wallet owner handle did not resolve")?;
+    let id = read::<4>(mem, ped + 0xc).map(u32::from_le_bytes).ok_or("Wallet owner data unreadable")?;
+    let storage = read::<8>(mem, ped + 0x10).map(u64::from_le_bytes).ok_or("Wallet owner data unreadable")?;
+    let ready = unsafe { mem.call_win64(base + RVA_READY, &[u64::from(id), storage]) }.unwrap_or(0);
+    if ready as u32 == 0 {
+        return Err("Wallet inventory is still loading");
+    }
+    Ok(ped)
+}
+
+/// For an empty wallet: there is no number to raise, so the game itself books the money.
+fn credit(host: Host, amount: i64) -> Result<i64, &'static str> {
+    let base = host.title_base();
+    let mem = host.memory();
+    if read::<8>(&mem, (base + RVA_CREDIT) as u64) != Some(CREDIT_HEAD) {
+        return Err("Wallet is empty and cannot be filled on this build");
+    }
+    let ped = inventory(&mem, base)?;
+    let query = read::<8>(&mem, ped + 0x198)
+        .map(u64::from_le_bytes)
+        .filter(|&q| read::<8>(&mem, q).is_some())
+        .ok_or("Wallet owner data unreadable")?;
+    let none = read::<4>(&mem, (base + RVA_NO_TRANSACTION) as u64).map(u32::from_le_bytes).ok_or("Wallet unavailable")?;
+    let mut transaction = [none, 0];
+    let flags = [0u8; 8];
+    // SAFETY: the function's first bytes were checked; both pointers outlive the call.
+    unsafe {
+        mem.call_win64(
+            base + RVA_CREDIT,
+            &[
+                query,
+                transaction.as_mut_ptr() as u64,
+                u64::from(CASH_ITEM),
+                amount as u64,
+                u64::from(CREDIT_REASON),
+                flags.as_ptr() as u64,
+            ],
+        )
+    }
+    .map_err(|_| "Wallet payment failed")?;
+    // SAFETY: a plain read of the local the game wrote to.
+    if unsafe { std::ptr::read_volatile(&raw const transaction[0]) } == none {
+        return Err("Wallet payment refused");
+    }
+    Ok(amount)
+}
+
+fn adjust(host: Host, delta: i64) -> Result<(), &'static str> {
     let base = host.title_base();
     let mem = host.memory();
     if base == 0 || !verify(&mem, base) {
@@ -130,7 +202,7 @@ fn adjust(host: Host, delta: i64) -> Result<(i64, i64), &'static str> {
         .map(|v| v as i64)
         .map_err(|_| "Wallet unavailable")?;
     if before < 0 {
-        return Err("Wallet has no cash item");
+        return Err(NO_CASH);
     }
     if delta > 0 && before >= LIMIT {
         return Err("Wallet is full");
@@ -176,7 +248,7 @@ fn adjust(host: Host, delta: i64) -> Result<(i64, i64), &'static str> {
     }
     .map_err(|_| "Wallet has no cash item")?;
 
-    let item = scan.item.ok_or("Wallet has no cash item")?;
+    let item = scan.item.ok_or(NO_CASH)?;
     let def = read::<8>(&mem, item + 0x38)
         .map(u64::from_le_bytes)
         .ok_or("Wallet item unavailable")?;
@@ -229,31 +301,24 @@ fn adjust(host: Host, delta: i64) -> Result<(i64, i64), &'static str> {
         return Err("Wallet write failed");
     }
 
-    let after = unsafe { mem.call_win64(base + RVA_BALANCE, &[]) }
-        .map(|v| v as i64)
-        .map_err(|_| "Wallet change unconfirmed")?;
+    // From here on the money has moved. Whatever the check below says, this must not come back as an error: the caller
+    // would pay (or charge) a second time.
+    let after = unsafe { mem.call_win64(base + RVA_BALANCE, &[]) }.map_or(expected, |v| v as i64);
     if after != expected {
         host.log(
             LogLevel::Warn,
             &format!("wallet balance differed after write: before={before} expected={expected} after={after}"),
         );
-        return Err("Wallet change unconfirmed");
     }
-    Ok((before, after))
+    Ok(())
 }
 
-pub(crate) fn balance(host: Host) -> Result<i64, &'static str> {
+/// The cash on the player: 0 without a cash item, -1 if it cannot be read.
+pub(crate) fn cash(host: Host) -> i64 {
     let base = host.title_base();
     let mem = host.memory();
-    if base == 0 || !verify(&mem, base) {
-        return Err("Wallet unsupported on this build");
+    if base == 0 || !verify(&mem, base) || inventory(&mem, base).is_err() {
+        return -1;
     }
-
-    let cash = unsafe { mem.call_win64(base + RVA_BALANCE, &[]) }
-        .map(|v| v as i64)
-        .map_err(|_| "Wallet unavailable")?;
-    if cash < 0 {
-        return Err("Wallet has no cash item");
-    }
-    Ok(cash)
+    unsafe { mem.call_win64(base + RVA_BALANCE, &[]) }.map_or(-1, |v| (v as i64).max(0))
 }

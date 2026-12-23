@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Thin PengVIn shell round the C++ mod: settings, wallet and callbacks.
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use pengvin_mod::config::ConfigId;
+use pengvin_mod::detours::{DetourDesc, HOOK_OK};
 use pengvin_mod::overlay::Overlay;
 use pengvin_mod::{Host, HostApi, LogLevel, NativeMod, declare_mod};
 
@@ -14,7 +15,8 @@ unsafe extern "C" {
     fn cage_tick(ready: bool);
     fn cage_overlay(surface: *const Overlay);
     fn cage_pay_ask() -> i64;
-    fn cage_pay_done(ok: bool);
+    fn cage_pay_done(ok: bool, paid: i64);
+    fn cage_cash(cash: i64);
     fn cage_set(what: u32, value: i32);
     fn cage_shutdown();
     fn cage_booked(event: u32, amount: f32) -> bool;
@@ -27,7 +29,8 @@ const PROFILE_HEAD: [u8; 19] = [
 ];
 const BUILD_1021: u32 = 1_794_606_036;
 static PROFILE_ORIG: AtomicUsize = AtomicUsize::new(0);
-static PROFILE_HOOKED: AtomicBool = AtomicBool::new(false);
+/// Our link in the chain of hooks on it, 0 = none. Other mods can hook the same function.
+static PROFILE_LINK: AtomicU64 = AtomicU64::new(0);
 
 unsafe extern "win64" fn on_profile(record: usize, event: u32, amount: f32) {
     // SAFETY: reads atomics and writes a log line in C++.
@@ -47,7 +50,7 @@ struct CageNights {
 }
 
 const SWITCHES: [(&str, &str, &str, bool, u32); 19] = [
-    ("clean_sheet", "Fights stay off your record", "Punches in the ring don't count against your criminal profile.", true, 28),
+    ("clean_sheet", "Fights stay off your record", "From bell to bell of your own bouts, and three seconds after, nothing you do counts against your criminal profile.", true, 28),
     ("enabled", "Cage open", "Turns the whole mod on or off.", true, 0),
     ("game_ui", "The game's own messages", "Notices, subtitles and hints come from the game itself. Off = the mod draws them.", true, 29),
     ("game_prompts", "The game's own button prompts (trial)", "Needs the switch above. The buttons may not show; off = the mod draws them.", false, 30),
@@ -57,7 +60,7 @@ const SWITCHES: [(&str, &str, &str, bool, u32); 19] = [
     ("test_log", "Test log", "Writes what happens to cage-nights.log. Only needed for reporting a problem.", false, 32),
     ("hit_stop", "Hit stop", "A tiny freeze on heavy punches.", true, 3),
     ("undercard", "Undercard", "Others fight in the ring until you talk to Marguerite.", true, 10),
-    ("limp", "Limp when hurt", "After a lost bout you limp until you sleep or pay Doc.", true, 11),
+    ("limp", "Limp when hurt", "After a lost bout you limp until you sleep or let Stitches treat you.", true, 11),
     ("walls", "Ring walls", "Invisible walls along the ropes while you fight.", true, 12),
     ("rank_scaling", "Harder with your rank", "Opponents hit harder and more often the higher you climb.", true, 15),
     ("betting", "Betting", "Bet on yourself before a bout, or on the undercard.", true, 16),
@@ -111,12 +114,22 @@ impl NativeMod for CageNights {
             }
         }
         let target = host.title_base().wrapping_add(PROFILE_RVA);
-        let hooked = host.title_timestamp() == BUILD_1021
-            // SAFETY: the target's first bytes are checked, and `on_profile` has its signature.
-            && unsafe {
-                host.hooks().install_detour_into(target, Some(&PROFILE_HEAD), on_profile as *const () as usize, &PROFILE_ORIG)
+        let mut link = 0;
+        let hooked = host.title_timestamp() == BUILD_1021 && {
+            let desc = DetourDesc {
+                size: DetourDesc::SIZE_V1_6,
+                flags: 0,
+                target,
+                expected: PROFILE_HEAD.as_ptr(),
+                expected_len: PROFILE_HEAD.len(),
+                detour: on_profile as *const () as usize,
+                out_original: PROFILE_ORIG.as_ptr(),
             };
-        PROFILE_HOOKED.store(hooked, Ordering::Release);
+            let chain = &host.raw().detours;
+            // SAFETY: the target's first bytes are checked, `on_profile` has its signature, and `desc` outlives the call.
+            unsafe { (chain.install)(chain.ctx, &raw const desc, &raw mut link) == HOOK_OK }
+        };
+        PROFILE_LINK.store(if hooked { link } else { 0 }, Ordering::Release);
         if hooked {
             host.log(LogLevel::Info, "criminal profile: watched, fights stay out of it");
         } else {
@@ -125,22 +138,26 @@ impl NativeMod for CageNights {
         Ok(())
     }
 
-    fn tick(&self, _frame: u32, _dt: f64, player_ready: bool) {
+    fn tick(&self, frame: u32, _dt: f64, player_ready: bool) {
         // SAFETY: called on the title script thread by PengVIn.
         unsafe { cage_tick(player_ready) };
         if !player_ready {
             return;
+        }
+        if frame.is_multiple_of(30) {
+            // SAFETY: stores an atomic in C++.
+            unsafe { cage_cash(wallet::cash(self.host)) };
         }
         // SAFETY: reads atomics in C++.
         let amount = unsafe { cage_pay_ask() };
         if amount != 0 {
             let result = if amount > 0 { wallet::add(self.host, amount) } else { wallet::remove(self.host, -amount) };
             match result {
-                Ok((before, after)) => self.host.log(LogLevel::Info, &format!("wallet {before} -> {after}")),
+                Ok(paid) => self.host.log(LogLevel::Info, &format!("wallet: {paid} of {} moved", amount.abs())),
                 Err(why) => self.host.log(LogLevel::Warn, &format!("wallet: {why} (amount {amount})")),
             }
             // SAFETY: stores an atomic in C++.
-            unsafe { cage_pay_done(result.is_ok()) };
+            unsafe { cage_pay_done(result.is_ok(), result.unwrap_or(0)) };
         }
     }
 
@@ -150,9 +167,11 @@ impl NativeMod for CageNights {
     }
 
     fn shutdown(&self) {
-        if PROFILE_HOOKED.swap(false, Ordering::AcqRel) {
-            // SAFETY: our own detour from `register`.
-            unsafe { self.host.hooks().remove_detour(self.host.title_base().wrapping_add(PROFILE_RVA)) };
+        let link = PROFILE_LINK.swap(0, Ordering::AcqRel);
+        if link != 0 {
+            let chain = &self.host.raw().detours;
+            // SAFETY: our own link from `register`.
+            unsafe { (chain.remove)(chain.ctx, link) };
         }
         // SAFETY: called once before the host API is unpinned.
         unsafe { cage_shutdown() };

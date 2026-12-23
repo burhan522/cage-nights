@@ -378,27 +378,37 @@ inline std::vector<Bout> makeCard(Rng& r, const Career& c, const Pools& pools, i
 }
 
 // ---- bets ----
-// Pays times the stake. Favourites pay little, somebody hurt against a champion a lot; easier settings pay less.
+constexpr float kHouse = 0.94f;  // what is left of a fair price after the house's cut
+inline float priceOf(float chance, float least, float most) { return std::round(std::clamp(kHouse / chance, least, most) * 20.f) / 20.f; }
+// Your price comes from your chance to win: form speaks for you; a big fight, an injury and a hard setting against you.
 inline float betOdds(int rank, const Bout& b, int injury, int streak, int toughPct, int damagePct) {
-    float o = 1.55f + (b.main ? 0.35f : 0.f) + (b.title ? 0.9f : 0.f) + (b.who.rival ? 0.3f : 0.f) + 0.45f * static_cast<float>(injury) + 0.06f * static_cast<float>(rank) - 0.05f * static_cast<float>(std::clamp(streak, 0, 6));
-    o = 1.f + (o - 1.f) * std::clamp(static_cast<float>(toughPct + damagePct) / 200.f, 0.4f, 1.8f);
-    return std::round(std::clamp(o, 1.15f, 4.f) * 20.f) / 20.f;
+    const float setting = std::log(std::clamp(static_cast<float>(toughPct + damagePct) / 200.f, 0.3f, 3.f));
+    float edge = 0.6f + 0.08f * static_cast<float>(std::clamp(streak, 0, 5)) - 0.05f * static_cast<float>(rank) - 0.4f * static_cast<float>(injury) - 1.1f * setting;
+    if (b.main) edge -= 0.3f;
+    if (b.title) edge -= 0.7f;
+    if (b.who.rival) edge -= 0.25f;
+    return priceOf(1.f / (1.f + std::exp(-edge)), 1.15f, 4.5f);
 }
 inline int64_t betPays(int64_t stake, float odds) { return static_cast<int64_t>(std::llround(static_cast<double>(stake) * std::round(static_cast<double>(odds) * 100.0) / 100.0)); }
 inline std::string oddsText(float o) { char s[16]; std::snprintf(s, sizeof s, "%.2fx", static_cast<double>(o)); return s; }
 // The stakes to choose from: the usual steps up to the limit, the limit itself, and what the last bet paid.
-inline std::vector<int64_t> stakes(int64_t limit, int64_t ride) {
+// `cash` is what the player has on him (below 0: not known): what he can't pay is not offered.
+inline std::vector<int64_t> stakes(int64_t limit, int64_t ride, int64_t cash = -1) {
     std::vector<int64_t> s;
+    if (cash >= 0) limit = std::min(limit, cash);
+    if (limit < 100) return {0};
     for (int64_t v : {100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000, 100000}) if (v <= limit) s.push_back(v);
-    if (s.empty() || s.back() != limit) s.push_back(limit);
+    if (cash < 0 && s.back() != limit) s.push_back(limit);
     if (ride > 0) s.insert(s.begin(), ride);
     s.push_back(0);
     return s;
 }
+// Which stake is shown first: what the last bet paid, or the second step, but never "no bet" while there is a choice.
+inline size_t firstStake(const std::vector<int64_t>& s, bool ride) { return ride || s.size() < 2 ? 0 : std::min<size_t>(1, s.size() - 2); }
 // Two others: odds from how strong they are, with the house's cut.
 inline float sideOdds(float mine, float other) {
-    const float a = std::pow(mine, 4.f), b = std::pow(other, 4.f), chance = a / (a + b);
-    return std::round(std::clamp(0.92f / chance, 1.1f, 5.f) * 20.f) / 20.f;
+    const float a = std::pow(mine, 4.f), b = std::pow(other, 4.f);
+    return priceOf(a / (a + b), 1.1f, 5.f);
 }
 
 // ---- survival: six rounds of three ----
@@ -419,30 +429,26 @@ inline float hardcorePunch(int round) { return std::min(1.f + 0.09f * static_cas
 inline uint32_t hardcoreWeapon(int round, int in) { return round < 4 ? 0u : round < 7 ? (in == 2 ? 0x29E48687u : 0u) : in == 2 ? 0x4969611Cu : in == 1 ? 0x29E48687u : 0u; }
 
 // ---- hits ----
-// No single hit decides a bout: a seventh at most, a heavy one a fifth. A throw the game counts huge (over a third) is worth a tenth.
+// Damage saturates: small punches count nearly in full, big ones close in on a limit, so no single hit decides a bout.
 inline int capHit(int total, int dmg, bool heavy = false) {
-    if (heavy) return std::min(dmg, std::max(1, total / 5));
-    if (dmg > total / 3) return std::max(1, total / 10);
-    return std::min(dmg, std::max(1, total / 7));
+    const float limit = static_cast<float>(total) * (heavy ? 0.34f : 0.2f);
+    return std::max(1, static_cast<int>(std::lround(limit * (1.f - std::exp(-1.3f * static_cast<float>(dmg) / limit)))));
 }
 enum class Hit { None, Hurt, Big, Down, Out };
 struct Body {
     int total = 300, hp = 300, downs = 0;
-    bool held = false;
     int lives = 2;  // down this often and it is over
     bool iron = false;  // never goes down
     float frac() const { return total > 0 ? std::clamp(static_cast<float>(hp) / total, 0.f, 1.f) : 0.f; }
-    // gas = the puncher's stamina, 0..1: under half of it the punches land soft.
+    // gas = the puncher's stamina, 0..1: a tired arm loses up to two fifths of its punch.
     Hit take(int dmg, float gas, bool heavy = false) {
         if (dmg <= 0 || hp <= 0) return Hit::None;
-        int d = capHit(total, dmg, heavy);
-        if (gas < 0.5f) d = std::max(1, d - static_cast<int>((0.5f - gas) * d));
-        const int before = hp;
-        hp -= d;
-        if (iron) { hp = std::max(hp, std::max(1, total * 30 / 100)); return d * 100 >= total * 8 ? Hit::Big : Hit::Hurt; }
-        if (!held && before >= total * 35 / 100 && hp < total * 5 / 100) { hp = total * 12 / 100; held = true; }
-        if (hp <= 0) { hp = 0; ++downs; return downs >= lives ? Hit::Out : Hit::Down; }
-        return d * 100 >= total * 8 ? Hit::Big : Hit::Hurt;
+        const float arm = 0.6f + 0.4f * std::min(1.f, std::max(0.f, gas) / 0.6f);
+        const int d = std::max(1, static_cast<int>(std::lround(static_cast<float>(capHit(total, dmg, heavy)) * arm)));
+        const Hit felt = d * 11 >= total ? Hit::Big : Hit::Hurt;
+        hp = std::max(hp - d, iron ? std::max(1, total / 4) : 0);
+        if (hp > 0) return felt;
+        return ++downs >= lives ? Hit::Out : Hit::Down;
     }
     void getUp(int pct) { hp = std::max(1, total * pct / 100); }
 };
@@ -456,51 +462,59 @@ struct AiOut {
     bool desperate = false;  // turned desperate this tick
     bool gassed = false;     // ran out of gas this tick
 };
+// What sets the three apart: how long they can keep swinging, how readily they cover up, how readily they step back.
+struct Temper { float swingFor, cover, shy; };  // seconds, 0..1, 0..1
+inline Temper temperOf(int style) {
+    if (style == Boxer) return {26.f, 0.62f, 0.8f};
+    if (style == Scrapper) return {21.f, 0.34f, 0.5f};
+    return {16.f, 0.2f, 0.05f};
+}
+// Two things drive him: his wind, and how much the last seconds hurt ("sting", as a share of his full health, fading).
+// Once a beat he decides anew: go on, cover up, or step back.
 struct Ai {
     int style = Brawler;
-    float gas = 1.f, restUntil = 0.6f;
+    float gas = 1.f;         // wind, 0..1
+    float sting = 0.f;
     float wind = 1.f;        // under 1: tires more slowly
     int guardPlus = 0;
     int state = 0;           // 0 pressing, 1 breathing, 2 backing off
     bool desperate = false, guarding = false;
-    uint64_t stateEnd = 0, guardEnd = 0, guardNext = 0;
-    void start(int s, uint64_t now) { *this = Ai{}; style = std::clamp(s, 0, 2); guardNext = now + 3500; }
+    uint64_t stateEnd = 0, guardEnd = 0, beat = 0;
+    void start(int s, uint64_t now) { *this = Ai{}; style = std::clamp(s, 0, 2); beat = now + 2600; }
     AiOut tick(uint64_t now, float dt, bool melee, bool down, int took, int landed, const Body& b, Rng& r) {
-        static const float drain[] = {0.057f, 0.036f, 0.045f};
-        static const uint32_t guardPct[] = {18, 42, 28};
         AiOut o;
-        dt = std::min(dt, 0.5f);
-        if (state == 1) {
-            gas += dt * 0.2f;
-            if (gas >= restUntil) stateEnd = std::min(stateEnd, now);
-        } else if (state == 2) gas += dt * 0.09f;
-        else if (melee) gas -= dt * drain[style] * wind * (desperate ? 0.6f : 1.f);
-        else gas += dt * 0.05f;
-        const bool heavy = took * 100 > b.total * 8;
-        if (landed > 0) gas -= 0.03f;
-        if (took > 0) gas -= heavy ? 0.04f : 0.01f;
-        gas = std::clamp(gas, 0.f, 1.f);
-        const float f = b.frac();
-        if (!desperate && b.hp > 0 && f < 0.27f) { desperate = true; o.desperate = true; o.movement = 3; }
+        const Temper t = temperOf(style);
+        const float health = b.frac(), hit = b.total > 0 ? static_cast<float>(std::max(took, 0)) / static_cast<float>(b.total) : 0.f;
+        dt = std::clamp(dt, 0.f, 0.4f);
+        // Wind: a full tank lasts `swingFor` seconds of trading; standing off fills it in 18 s, a breather in 4 s.
+        const float use = wind * (desperate ? 0.7f : 1.f) / t.swingFor;
+        gas += dt * (state == 1 ? 0.25f : state == 2 ? 1.f / 9.f : melee ? -use : 1.f / 18.f);
+        gas = std::clamp(gas - 0.25f * hit - (landed > 0 ? 0.02f : 0.f), 0.f, 1.f);
+        sting = std::max(0.f, sting - 0.045f * dt) + hit;
+        if (!desperate && b.hp > 0 && health < 0.24f) { desperate = true; o.desperate = true; o.movement = 3; }
         if (down) return o;
-        if (guarding) {
-            if (now >= guardEnd) {
-                guarding = false; o.guard = 0; o.movement = 3;
-                guardNext = now + 3200 + r.below(3400);
-            }
-        } else if (!desperate && (now >= guardNext || (style == Boxer && heavy))) {
-            guardNext = now + 4000;
-            if (heavy || r.chance(guardPct[style] + static_cast<uint32_t>(guardPlus))) { guarding = true; guardEnd = now + 2200 + r.below(1700); o.guard = 1; }
-        }
+        if (guarding && now >= guardEnd) { guarding = false; o.guard = 0; o.movement = 3; }
         if (state != 0) {
-            if (now >= stateEnd) { state = 0; o.movement = (desperate || style != Boxer) ? 3 : 2; o.retask = true; }
-        } else if (gas < 0.15f) {
-            state = 1; restUntil = 0.55f + static_cast<float>(r.below(100)) * 0.002f;
-            stateEnd = now + 1200; o.movement = 1; o.gassed = true;
-        } else if (style == Boxer && f < 0.65f && took * 100 > b.total * 7 && r.chance(30)) {
-            state = 2; stateEnd = now + 900; o.movement = 1;
-        } else if (style == Scrapper && landed > 0 && r.chance(15)) {
-            state = 2; stateEnd = now + 650; o.movement = 1;
+            if (now >= stateEnd && (state == 2 || gas > 0.75f - 0.3f * health)) {
+                state = 0; o.retask = true;
+                o.movement = style == Boxer && !desperate ? 2 : 3;
+            }
+            return o;
+        }
+        if (gas <= 0.12f) {
+            state = 1; stateEnd = now + 1000;
+            o.movement = 1; o.gassed = true;
+            return o;
+        }
+        if (now < beat) return o;
+        beat = now + 1300 + r.below(900);
+        if (desperate || guarding) return o;
+        // The more it stings, the likelier he looks after himself.
+        const float worry = std::min(1.f, sting / 0.3f);
+        if (r.chance(static_cast<uint32_t>(100.f * t.shy * worry * 0.6f))) {
+            state = 2; stateEnd = now + 700 + r.below(500); o.movement = 1;
+        } else if (r.chance(static_cast<uint32_t>(std::clamp(100.f * t.cover * (0.35f + 0.9f * worry) + 0.4f * static_cast<float>(guardPlus), 0.f, 90.f)))) {
+            guarding = true; guardEnd = now + 1500 + static_cast<uint64_t>(1400.f * worry) + r.below(600); o.guard = 1;
         }
         return o;
     }
