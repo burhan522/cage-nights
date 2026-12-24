@@ -1,3 +1,0 @@
-# Each place now uses an eight-sided chain-link cage set up by the mod from venues.txt (@octagon).
-# This file stays here for places you add by hand with a fence shape of your own: venue | each post in order, x,y.
-# Add "door" after a post for the way from it to the next post to stay open.

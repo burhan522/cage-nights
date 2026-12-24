@@ -80,11 +80,10 @@ struct Venue {
     std::string name;
     V3 pos;
     float radius = 3.5f;
-    Placed cage; bool hasCage = false;
     bool ownCage = false;  // eight sides of the game's chain-link, put up by the mod
-    std::vector<Person> hosts, extras, doctors;
-    std::vector<V3> ring, lights, speakers;
-    std::vector<Placed> cars, props;
+    std::vector<Person> hosts, doctors;
+    std::vector<V3> lights, speakers;
+    std::vector<Placed> props;
     std::vector<V3> fence;
     int door = -1;
     std::vector<int> doors;  // the sides that stay open
@@ -93,14 +92,13 @@ struct Venue {
     // Farthest the fighters can stand from the middle.
     float reach() const {
         float r = radius;
-        const auto& poly = fence.empty() ? ring : fence;
-        for (const auto& p : poly) r = std::max(r, std::hypot(p.x - pos.x, p.y - pos.y));
+        for (const auto& p : fence) r = std::max(r, std::hypot(p.x - pos.x, p.y - pos.y));
         return r;
     }
 };
-// On the right side of the fence (or the ropes): inside the corners, whatever shape the place has.
+// On the right side of the fence: inside the corners, whatever shape the place has.
 inline bool insideFence(const Venue& v, const V3& p) {
-    const auto& c = v.fence.size() >= 3 ? v.fence : v.ring;
+    const auto& c = v.fence;
     if (c.size() < 3) return std::hypot(p.x - v.pos.x, p.y - v.pos.y) <= v.radius;
     bool in = false;
     for (size_t i = 0, j = c.size() - 1; i < c.size(); j = i++)
@@ -123,87 +121,67 @@ inline std::string trim(const std::string& s) {
     if (a == std::string::npos) return {};
     return s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
 }
-inline std::vector<std::string> split(const std::string& s, char sep) {
-    std::vector<std::string> out; std::string cur; std::stringstream ss(s);
-    while (std::getline(ss, cur, sep)) out.push_back(trim(cur));
+// The mod's own data files: "[section]", then "key = value" lines. ";" starts a remark. Numbers are parted by spaces,
+// and a model that belongs to them comes first, before a comma. [staff] holds "model name".
+struct Entry { std::string section, key, text; std::vector<float> n; };
+inline std::vector<Entry> readIni(const std::string& file) {
+    std::vector<Entry> out; std::string section, line; std::istringstream in(file);
+    while (std::getline(in, line)) {
+        line = trim(line.substr(0, line.find(';')));
+        if (line.empty()) continue;
+        if (line.front() == '[' && line.back() == ']') { section = trim(line.substr(1, line.size() - 2)); out.push_back({section, "", "", {}}); continue; }
+        const size_t eq = line.find('=');
+        Entry e{section, trim(line.substr(0, eq)), "", {}};
+        if (eq != std::string::npos) {
+            std::string value = trim(line.substr(eq + 1));
+            if (const size_t comma = value.find(','); comma != std::string::npos) { e.text = trim(value.substr(0, comma)); value = value.substr(comma + 1); }
+            else if (section == "staff") { e.text = value; value.clear(); }
+            std::istringstream words(value); std::string w;
+            while (words >> w) e.n.push_back(std::strtof(w.c_str(), nullptr));
+        }
+        out.push_back(e);
+    }
     return out;
 }
-inline float num(const std::vector<std::string>& f, size_t i) {
-    return i < f.size() ? std::strtof(f[i].c_str(), nullptr) : 0.f;
-}
-inline Venue* findVenue(std::vector<Venue>& v, const std::string& n) {
-    for (auto& x : v) if (x.name == n) return &x;
-    return nullptr;
-}
-inline std::vector<Venue> parseVenues(const std::string& text) {
+inline std::vector<Venue> readPlaces(const std::string& file) {
     std::vector<Venue> out;
-    std::stringstream ss(text); std::string line;
-    while (std::getline(ss, line)) {
-        line = trim(line);
-        if (line.empty() || line[0] == '#') continue;
-        const auto f = split(line, '|');
-        if (line[0] != '@') {
-            if (f.size() < 5) continue;
-            Venue v; v.name = f[0]; v.pos = {num(f, 1), num(f, 2), num(f, 3)}; v.radius = num(f, 4);
-            if (f.size() >= 9) {
-                v.hasCage = true;
-                v.cage = {f[5], {num(f, 6), num(f, 7), num(f, 8)}, num(f, 9), true};
-            }
-            out.push_back(v);
+    std::string hostModel, hostName, medicModel, medicName;  // the same two people everywhere, from [staff]
+    for (const Entry& e : readIni(file)) {
+        if (e.section == "staff") {
+            const size_t gap = e.text.find(' ');
+            if (e.key.empty() || gap == std::string::npos) continue;
+            (e.key == "host" ? hostName : medicName) = trim(e.text.substr(gap)); (e.key == "host" ? hostModel : medicModel) = e.text.substr(0, gap);
             continue;
         }
-        Venue* v = f.size() > 1 ? findVenue(out, f[1]) : nullptr;
-        if (!v) continue;
-        const std::string& k = f[0];
-        if ((k == "@host" || k == "@extra" || k == "@doctor") && f.size() >= 8) {
-            Person p{f[2], f[3], {num(f, 4), num(f, 5), num(f, 6)}, num(f, 7)};
-            (k == "@host" ? v->hosts : k == "@extra" ? v->extras : v->doctors).push_back(p);
-        } else if (k == "@ring") {
-            for (size_t i = 2; i < f.size(); ++i) {
-                const auto c = split(f[i], ',');
-                v->ring.push_back({num(c, 0), num(c, 1), num(c, 2)});
-            }
-        } else if (k == "@light" && f.size() >= 5) v->lights.push_back({num(f, 2), num(f, 3), num(f, 4)});
-        else if ((k == "@music" || k == "@speaker") && f.size() >= 5) v->speakers.push_back({num(f, 2), num(f, 3), num(f, 4)});
-        else if (k == "@octagon" && f.size() >= 4) {  // @octagon | venue | post radius | way the door looks (degrees)
-            v->ownCage = true;
-            const float r = num(f, 2), turn = num(f, 3) * 0.0174533f - 0.3926991f;
+        if (e.key.empty()) { Venue v; v.name = e.section; out.push_back(v); continue; }
+        if (out.empty()) continue;
+        Venue& v = out.back();
+        const auto at = [&](size_t i) { return i < e.n.size() ? e.n[i] : 0.f; };
+        const V3 spot{at(0), at(1), at(2)};
+        if (e.key == "middle") v.pos = spot;
+        else if (e.key == "room") v.radius = at(0);
+        else if (e.key == "boards") v.walls = at(0);
+        else if (e.key == "watching") v.crowd = static_cast<int>(at(0));
+        else if (e.key == "host") v.hosts.push_back({hostModel, hostName, spot, at(3)});
+        else if (e.key == "medic") v.doctors.push_back({medicModel, medicName, spot, at(3)});
+        else if (e.key == "lamp") v.lights.push_back(spot);
+        else if (e.key == "radio") v.speakers.push_back(spot);
+        else if (e.key == "thing") v.props.push_back({e.text, spot, at(3), e.n.size() > 3});
+        else if (e.key == "cage") {  // from the middle to a post, and the way the door looks in degrees; "middle" comes first
+            v.ownCage = true;
+            const float r = at(0), turn = at(1) * 0.0174533f - 0.3926991f;
             for (int i = 0; i < 8; ++i) {
                 const float w = turn + 0.7853982f * static_cast<float>(i);
-                v->fence.push_back({v->pos.x + r * std::cos(w), v->pos.y + r * std::sin(w), v->pos.z});
+                v.fence.push_back({v.pos.x + r * std::cos(w), v.pos.y + r * std::sin(w), v.pos.z});
             }
-            v->door = 0; v->doors = {0};
+            v.door = 0; v.doors = {0};
         }
-        else if (k == "@walls") v->walls = num(f, 2);
-        else if (k == "@crowd") v->crowd = static_cast<int>(num(f, 2));
-        else if ((k == "@car" || k == "@prop") && f.size() >= 6)
-            (k == "@car" ? v->cars : v->props).push_back({f[2], {num(f, 3), num(f, 4), num(f, 5)}, num(f, 6), f.size() > 6});
     }
     return out;
 }
-inline void parseFences(const std::string& text, std::vector<Venue>& venues) {
-    std::stringstream ss(text); std::string line;
-    while (std::getline(ss, line)) {
-        line = trim(line);
-        if (line.empty() || line[0] == '#') continue;
-        const auto f = split(line, '|');
-        Venue* v = findVenue(venues, f[0]);
-        if (!v) continue;
-        v->fence.clear(); v->doors.clear();
-        for (size_t i = 1; i < f.size(); ++i) {
-            const auto c = split(f[i], ',');
-            if (c.size() < 2) continue;
-            v->fence.push_back({num(c, 0), num(c, 1), v->pos.z});
-            if (f[i].find("door") != std::string::npos) { v->door = static_cast<int>(v->fence.size()) - 1; v->doors.push_back(v->door); }
-        }
-    }
-}
-inline std::vector<std::string> parseNames(const std::string& text) {
-    std::vector<std::string> out; std::stringstream ss(text); std::string line;
-    while (std::getline(ss, line)) {
-        line = trim(line);
-        if (!line.empty() && line[0] != '#') out.push_back(line);
-    }
+inline std::vector<std::string> readCast(const std::string& file, const std::string& section) {
+    std::vector<std::string> out;
+    for (const Entry& e : readIni(file)) if (e.section == section && !e.key.empty()) out.push_back(e.key);
     return out;
 }
 
@@ -525,7 +503,7 @@ struct Wall { V3 pos; float yaw = 0; };
 // Boards along the fence, post to post; doors stay open. lo/hi = the board's own box, yaw in radians.
 inline std::vector<Wall> wallPlan(const Venue& v, const V3& lo, const V3& hi) {
     std::vector<Wall> out;
-    const auto& poly = v.fence.empty() ? v.ring : v.fence;
+    const auto& poly = v.fence;
     if (poly.size() < 3) return out;
     const float lx = hi.x - lo.x, ly = hi.y - lo.y, len = std::max(lx, ly);
     if (len < 0.3f || hi.z - lo.z < 0.3f) return out;

@@ -2,7 +2,9 @@
 
 # Cage Nights
 
-Underground cage fights for GTA VI on PengVIn (Linux), inspired by other underground fighting mods.
+Underground cage fights for GTA VI on PengVIn (Linux).
+
+Cage Nights started out from [**Fight Club VI** by eyedeuh](https://github.com/eyedeuh/Fight-Club-VI). See [CREDITS.md](CREDITS.md).
 
 > **This mod is designed to work on a NON-OFFICIAL port of GTA VI on PC.**
 > It may be unstable or not work properly.
@@ -13,12 +15,9 @@ Underground cage fights for GTA VI on PengVIn (Linux), inspired by other undergr
 > - No port or files required for a port
 > - No bypassing of anti-piracy protections
 
-| | |
-|---|---|
-| ![Fight](docs/shot-start.jpg) | ![Heavy hit](docs/shot-heavy-hit.jpg) |
-| ![Survival Hardcore](docs/shot-survival.jpg) | ![The count](docs/shot-count.jpg) |
+![Knockout and winner](docs/hud-knockout.png)
 
-Taken in play with 0.5.0 and 0.5.1, cropped and brightened.
+![Survival](docs/hud-survival.png)
 
 ## What you do
 
@@ -57,7 +56,7 @@ You need the Rust toolchain named in `rust-toolchain.toml` and a C++20 compiler.
 
 ## Status
 
-Made for game version 1.0.2.1. Single player only. 0.6.1 has been tested in the game, though not at every venue. If something goes wrong, switch on
+Made for game version 1.0.2.1. Single player only. If something goes wrong, switch on
 **Test log**, let it happen again and send `cage-nights.log` from the mod's data folder along with your report.
 
 E, Q and the D-pad keep their usual meaning in the game: near the host and the ring one press can do both.

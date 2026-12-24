@@ -21,4 +21,4 @@ def banner(W,Hh,out):
 banner(1600,480,'banner.png'); banner(1280,640,'social-preview.png'); Image.open(H+'/out/logo.png').save(O+'/logo.png')
 if HUD:
     s=Image.open(HUD).convert('RGB')
-    s.crop((320,0,1280,150)).resize((1440,225),Image.LANCZOS).save(O+'/hud-fight.png'); s.crop((460,200+720,820,370+720)).resize((1080,510),Image.LANCZOS).save(O+'/hud-knockout.png'); s.crop((380,1440+645,900,1440+720)).resize((1040,150),Image.LANCZOS).save(O+'/hud-survival.png')
+    s.crop((460,200+720,820,370+720)).resize((1080,510),Image.LANCZOS).save(O+'/hud-knockout.png'); s.crop((380,1440+645,900,1440+720)).resize((1040,150),Image.LANCZOS).save(O+'/hud-survival.png')

@@ -217,7 +217,7 @@ bool isOpen() { return S.anyHour || isNight(hourNow()); }
 // sprite is pointed at a copy of its record that names our picture. Every engine function is compared byte by byte first; if
 // anything differs, or an earlier try never came back, the game's own fist stays.
 constexpr uint64_t kBadgeDict = 0x5643414745420001ull;
-constexpr uint32_t kBadgeTex = 0xce4268d4u, kPinSprite = 0xf140e308u;
+constexpr uint32_t kBadgeTex = 0x5e621736u, kPinSprite = 0xf140e308u;
 struct Logo {
     enum { Fresh, Waiting, On, Off } state = Fresh;
     uint64_t entry = 0, old = 0;    // the table's slot and what stood in it
@@ -425,11 +425,11 @@ void restoreWorld() {
 void stopUndercard();
 void stopMusic();
 void wallsDown();
-void standInDown();
+void cageDown();
 void refereeOut();
 void clearScene() {
     if (g_scene >= 0) logf("scene at %s cleared (%zu things)", g_venues[g_scene].name.c_str(), g_things.size());
-    stopUndercard(); refereeOut(); wallsDown(); standInDown(); stopMusic();
+    stopUndercard(); refereeOut(); wallsDown(); cageDown(); stopMusic();
     if (g_foe.valid()) { destroy(g_foe, KPed); g_foe = {}; }
     for (const Thing& t : g_things) destroy(t.e, t.kind);
     g_things.clear(); g_hosts.clear(); g_scene = -1;
@@ -612,12 +612,9 @@ void stopMusic() {
     g_radios.clear(); g_station = 0; g_duck = 1.f;
 }
 
-// ---------------------------------------------------------------- the set piece (the cage)
-// Asked of the game directly, looked for every second in case it turns up late, asked again
-// every half minute. Nothing waits for it. Until it is there, a cage of the game's own fence pieces stands in.
-struct SetPiece { Entity e{}; uint64_t since = 0, look = 0, ask = 0; int asked = 0; bool standInTried = false; } g_set;
-std::vector<Entity> g_standIn;
-void standInDown() { for (const Entity& e : g_standIn) destroy(e, KObj); g_standIn.clear(); }
+// ---------------------------------------------------------------- the cage, from the game's own fence pieces
+std::vector<Entity> g_cage;
+void cageDown() { for (const Entity& e : g_cage) destroy(e, KObj); g_cage.clear(); }
 bool putBoards(const Venue& v, const char* m, bool visible, uint32_t loadMs, std::vector<Entity>& out) {
     const uint64_t key = modelKey(m);
     if (!loadModel(key, loadMs)) { logf("%s did not load", m); return false; }
@@ -637,49 +634,9 @@ bool putBoards(const Venue& v, const char* m, bool visible, uint32_t loadMs, std
         N<void>(0xF6BAC47309907DF6ull, o, true, true, true);
         freeze(o, true);
     }
-    logf("%s: %zu of %zu boards (%s, %.2f x %.2f x %.2f)", visible ? "stand-in cage" : "walls up", out.size(), plan.size(), m, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+    logf("%s: %zu of %zu boards (%s, %.2f x %.2f x %.2f)", visible ? "cage up" : "walls up", out.size(), plan.size(), m, hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
     return !out.empty();
 }
-void setPiece(const Venue& v, bool mayAsk) {
-    if (!v.hasCage || g_set.e.valid()) return;
-    const uint64_t now = ffr::now_ms();
-    if (now < g_set.look) return;
-    g_set.look = now + 1000;
-    const uint64_t key = modelKey(v.cage.model);
-    if (!g_set.since) {
-        g_set.since = now;
-        logf("cage 0x%016llX: valid %d, in the game's files %d", static_cast<unsigned long long>(key), N<bool>(0xF848F103C6D37271ull, key) ? 1 : 0, N<bool>(0x8E930071290C4928ull, key) ? 1 : 0);
-    }
-    N<void>(0x9DB903CF05D701C5ull, key, false);
-    const bool loaded = N<bool>(0x622A2E49ED7C4747ull, key);
-    Entity e = N<Entity>(0xB6C9BC961EBC05DDull, vec(v.cage.pos), 3.f, key, 0, 0, 0);  // made late by the game?
-    const bool late = e.valid() && exists(e);
-    if (!late) {
-        e = {};
-        if (mayAsk && (loaded || now >= g_set.ask)) {
-            g_set.ask = now + 30000; ++g_set.asked;
-            Object o{};
-            if (ffr::spawn_object(key, vec(v.cage.pos), &o) && o.valid()) e = o;
-            else if (g_set.asked <= 6) logf("cage not there yet (asked %d time(s), model %s)", g_set.asked, loaded ? "loaded" : "not loaded");
-        }
-    }
-    if (e.valid()) {
-        N<void>(0xF7D1A79123E63D77ull, e, true, true);
-        place(e, v.cage.pos);
-        N<void>(0x0121BBE16337CEB2ull, e, vec({0, 0, v.cage.yaw}), 2, false);
-        freeze(e, true);
-        g_set.e = e; g_things.push_back({e, KObj, false, v.cage.pos});
-        standInDown();
-        logf("cage placed after %.1f s%s", static_cast<double>(ffr::now_ms() - g_set.since) / 1000.0, late ? " (was already there)" : "");
-        return;
-    }
-    if (mayAsk && !g_set.standInTried && ffr::now_ms() - g_set.since > 6000) {
-        g_set.standInTried = true;
-        for (const char* m : kCageModels) if (putBoards(v, m, true, 2500, g_standIn)) return;
-        logf("no stand-in cage either");
-    }
-}
-
 // ---------------------------------------------------------------- invisible walls, post to post, while there is a fight
 std::vector<Entity> g_walls;
 void wallsDown() {
@@ -698,7 +655,6 @@ void buildScene(int idx) {
     g_scene = idx;
     logf("building the scene at %s", v.name.c_str());
     warmUp();
-    g_set = {};
     auto people = [&](const std::vector<Person>& l, bool host, bool doc) {
         for (const Person& q : l) {
             Ped p{};
@@ -710,7 +666,7 @@ void buildScene(int idx) {
             if (host || doc) g_hosts.push_back({p, q.name, q.pos, doc});
         }
     };
-    people(v.hosts, true, false); people(v.doctors, false, true); people(v.extras, false, false);
+    people(v.hosts, true, false); people(v.doctors, false, true);
     for (const V3& l : v.lights) {
         object("prop_am_worklight_01a", l, headingTo(l, v.pos), true);
         const Entity e = g_things.empty() ? Entity{} : g_things.back().e;
@@ -722,19 +678,7 @@ void buildScene(int idx) {
         for (const V3& l : spots) placeRadio(l, headingTo(l, v.pos));
     }
     for (const Placed& p : v.props) object(p.model, p.pos, p.hasYaw ? p.yaw * 0.0174533f : static_cast<float>(g_rng.below(628)) / 100.f, true);
-    for (const Placed& c : v.cars) {
-        Vehicle car{};
-        if (!ffr::spawn_vehicle(modelKey(c.model), vec(c.pos), headingTo(c.pos, v.pos), &car) || !car.valid()) { logf("no car for %s", c.model.c_str()); continue; }
-        g_things.push_back({car, KVeh, false, c.pos});
-        N<void>(0xF7D1A79123E63D77ull, car, true, true);
-        N<bool>(0xFE1F80AD8D9CCCDAull, car, true, 0, false);
-        N<void>(0x3BD903475A3C78C9ull, car, true);
-        N<void>(0x3465D18749B305EBull, car, true, true, false);
-        N<void>(0xF8A2AA2669087595ull, car, 2);
-        N<void>(0xE2F865451423ED79ull, car, true);
-        if (S.music > 0) g_radios.push_back({car, "car"});
-    }
-    if (v.ownCage) for (const char* m : kCageModels) if (putBoards(v, m, true, 6000, g_standIn)) break;
+    if (v.ownCage) for (const char* m : kCageModels) if (putBoards(v, m, true, 6000, g_cage)) break;
     startMusic();
     // The crowd, in rings round the fight, never on top of anything already there.
     const int want = S.crowd > 0 ? S.crowd.load() : v.crowd > 0 ? v.crowd : 26;
@@ -747,7 +691,7 @@ void buildScene(int idx) {
             const float a = 6.2832f * (static_cast<float>(i) + 0.4f * static_cast<float>(g_rng.below(100)) / 100.f) / static_cast<float>(slots);
             V3 p{v.pos.x + r * std::cos(a), v.pos.y + r * std::sin(a), v.pos.z};
             bool busy = dist2d(where(me()), p) < 1.3f;
-            for (const Thing& t : g_things) busy = busy || (dist2d(t.pos, p) < (t.kind == KVeh ? 3.2f : t.crowd ? 0.7f : 1.3f) && !(v.hasCage && &t == &g_things[0]));
+            for (const Thing& t : g_things) busy = busy || (dist2d(t.pos, p) < (t.kind == KVeh ? 3.2f : t.crowd ? 0.7f : 1.3f));
             if (busy || !groundAt(p)) continue;
             const Ped c = standing(g_crowdModels[g_rng.below(static_cast<uint32_t>(g_crowdModels.size()))], p, headingTo(p, v.pos), true);
             if (!c.valid()) { if (++failed > 6) { logf("crowd stopped, too many failures"); return; } continue; }
@@ -803,7 +747,6 @@ void ringTick(const Venue& v) {
     if (!g_observer && v.lights.empty()) N<void>(kLight, vec({v.pos.x, v.pos.y, v.pos.z + 5.f}), 255, 236, 205, 14.f, 6.f);
     settle();
     keepMusic();
-    setPiece(v, false);
     g_keys.poll();
 }
 void ringWait(const Venue& v, uint32_t ms) {
@@ -1249,12 +1192,12 @@ Result fight(const Venue& v, const Bout& b, Ped foe, Body* carry = nullptr) {
             if (g_rng.chance(50)) sound(g_roar, 1, 0.55f);
             if (S.hitStop && !stopEnd) { slow(0.12f); stopEnd = now + 110; }
             if (g_rng.chance(40)) {
-                static const char* l[] = {"Well, that shut the bar up!", "I felt that one over here, sugar!", "Somebody write that one down!"};
+                static const char* l[] = {"Well, that shut the bar up!", "My ice bucket jumped!", "Somebody write that one down!"};
                 say(l[g_rng.below(3)], 2500);
             }
         }
-        if (got * 6 > you.total && g_rng.chance(40)) say("You're eating too many, sugar! Get those arms in!", 2500);
-        if (!lowSaid && you.hp > 0 && you.frac() < 0.3f) { lowSaid = true; toast("warning.png", "Low health!", "One more like that and it's over", 3500); }
+        if (got * 6 > you.total && g_rng.chance(40)) say("Elbows home, sugar! That face has to last you!", 2500);
+        if (!lowSaid && you.hp > 0 && you.frac() < 0.3f) { lowSaid = true; toast("warning.png", "Nearly out", "Cover up and get your breath back", 3500); }
 
         if (h1 == Hit::Down || h1 == Hit::Out || h2 == Hit::Down || h2 == Hit::Out) {
             if (stopEnd) { slow(1.f); stopEnd = 0; }
@@ -1272,7 +1215,7 @@ Result fight(const Venue& v, const Bout& b, Ped foe, Body* carry = nullptr) {
             count(foeDown ? nick : "YOU", foeDown);
             if (foeDown && !res.dq) carryIn();
             if (res.dq) { res.seconds = static_cast<double>(ffr::now_ms() - t0) / 1000.; break; }
-            if (foeDown) { him.getUp(35); say(nick + " is getting up!", 2500); standUp(v, foe, height, "opponent"); }
+            if (foeDown) { him.getUp(35); say(nick + " wants more!", 2500); standUp(v, foe, height, "opponent"); }
             else { you.getUp(40); lowSaid = false; say("On your feet!", 2500); standUp(v, p, height, "player"); }
             setHealth(p, pMax);
             foeUpright(foe, p, false);
@@ -1303,7 +1246,7 @@ Result fight(const Venue& v, const Bout& b, Ped foe, Body* carry = nullptr) {
                 wake(foe); knockdown(true, false); count(nick, true);
                 if (!res.dq) carryIn();
                 if (res.dq) { res.seconds = static_cast<double>(ffr::now_ms() - t0) / 1000.; break; }
-                say(nick + " is getting up!", 2500); standUp(v, foe, upZ, "opponent"); foeUpright(foe, p, false);
+                say(nick + " wants more!", 2500); standUp(v, foe, upZ, "opponent"); foeUpright(foe, p, false);
                 ringWait(v, 700);
                 nextStrike = ffr::now_ms() + 1200; strikeAt = farSince = 0;
             } else {  // stays on the feet: caught before the body has gone down
@@ -1319,9 +1262,9 @@ Result fight(const Venue& v, const Bout& b, Ped foe, Body* carry = nullptr) {
         const AiOut o = ai.tick(now, dt, N<bool>(0xE152AEA6B1DF64D3ull, foe), down, took, got, him, g_rng);
         if (o.movement >= 0) movement(foe, o.movement);
         if (o.guard >= 0) N<void>(0x7E61DEB7D20A1709ull, foe, o.guard ? 0xb2cf90aeu : 0x5e5103ddu);
-        if (o.desperate) { N<void>(0xC94D0257389DD3F2ull, foe, 2); say(nick + " is throwing everything left!"); }
+        if (o.desperate) { N<void>(0xC94D0257389DD3F2ull, foe, 2); say(nick + " just found the good stuff!"); }
         if (o.gassed && now >= nextGassed) {
-            static const char* l[] = {"'s legs are going!", " wants a chair and a drink!", " is wheezing like my old truck!"};
+            static const char* l[] = {"'s knees sent a postcard!", " wants a chair and a drink!", " is running on fumes and spite!"};
             nextGassed = now + 25000; say(nick + l[g_rng.below(3)], 2500);
         }
         if (!ai.guarding) guardSince = now;
@@ -1392,7 +1335,7 @@ Result fight(const Venue& v, const Bout& b, Ped foe, Body* carry = nullptr) {
                 if (o.retask || !inCombat) { movement(foe, ai.state ? 1 : 3); attack(foe, p); }
             }
         }
-        if (now - lastHit > 20000) { lastHit = now; say("I sold tickets to a fight, not a slow dance!"); }
+        if (now - lastHit > 20000) { lastHit = now; say("Should I bring you two some candles?"); }
 
         const V3 fp = where(foe), pp = where(p);
         refereeWatch(v, fp, pp);
@@ -1436,7 +1379,7 @@ Ped enterFoe(const Venue& v, const Bout& b) {
     V3 from = spot, door = spot;
     int doorNo = -1;
     static std::set<std::pair<int, int>> stuck;  // doors somebody ran against
-    const auto& poly = v.fence.empty() ? v.ring : v.fence;
+    const auto& poly = v.fence;
     bool walk = S.walkIn && poly.size() >= 3;
     if (walk) {
         // the door farthest from the player
@@ -1526,7 +1469,7 @@ bool bout(const Venue& v, const Bout& b, const std::string& title, const Bet& be
     }
     info("");
     Ped foe = enterFoe(v, b);
-    if (!foe.valid()) { stakeBack("no opponent"); say("Your opponent never showed up. No fight."); return true; }
+    if (!foe.valid()) { stakeBack("no opponent"); say("That corner stays empty tonight. We skip this one."); return true; }
     struct Guard { ~Guard() { hud([](Hud& h) { h.bet.clear(); }); if (!ffr::g_shutting_down) { if (g_foe.valid()) { try { destroy(g_foe, KPed); } catch (...) {} } g_foe = {}; } g_foeWeapon = 0; } } guard;
     big(b.who.name, b.title ? "FOR THE TITLE" : b.record, 2300);
     ringWait(v, 1500);
@@ -1548,10 +1491,10 @@ bool bout(const Venue& v, const Bout& b, const std::string& title, const Bet& be
         ++g_career.wins; ++g_career.seasonWins; ++g_career.streak; if (r.ko) ++g_career.kos;
         g_career.best = std::max(g_career.best, g_career.streak);
         if (b.who.rival) g_career.rival.clear();
-        if (b.title && !g_career.champion) { g_career.champion = 1; say("The old boss is down! This cage has a new one!"); }
+        if (b.title && !g_career.champion) { g_career.champion = 1; say("Well, look who gets the good parking spot now!"); }
         big("", "PURSE " + money(pay), 4500, 1, 1, 1, r.ko ? "knockout.png" : "winner.png");
         toast("trophy.png", "You won " + money(pay), extra ? "Early finish: +20%" : "Record " + std::to_string(g_career.wins) + "-" + std::to_string(g_career.losses), 6000);
-        static const char* l[] = {"Easy money. You make it look boring.", "Clean finish. I like clean.", "Good night! Mind the step on the way out."};
+        static const char* l[] = {"I had a whole speech ready. Never mind.", "Clean finish. I like clean.", "Good night! Mind the step on the way out."};
         if (!b.title) say(l[g_rng.below(3)]);
         if (g_career.stake) {
             const bool quick = bet.quick && r.ko && r.seconds < 60.0;
@@ -1566,12 +1509,12 @@ bool bout(const Venue& v, const Bout& b, const std::string& title, const Bet& be
         if (g_career.stake) { logf("bet lost: $%lld", static_cast<long long>(g_career.stake)); betNote = "Bet lost: " + money(g_career.stake); g_career.stake = 0; g_ride = 0; }
         if (b.title) g_career.champion = 0;
         if (r.dq) { pay = 0; say("That's it! Disqualified!", 4000, "REF"); big("DISQUALIFIED", "HIT A DOWNED FIGHTER", 4500, 1.f, .3f, .25f); }
-        else if (r.forfeit) { pay = 0; say("You left the cage in the middle of it. That goes in the book as a loss."); big("FORFEIT", "", 3500, 1.f, .3f, .25f); }
+        else if (r.forfeit) { pay = 0; say("The gate works both ways, sugar, but I write that one down against you."); big("FORFEIT", "", 3500, 1.f, .3f, .25f); }
         else {
             pay = showMoney(pay);
             g_career.injury = std::min(2, g_career.injury + 1);
             if (g_career.rival.empty() && !b.title) g_career.rival = b.who.name;
-            big("KNOCKED OUT", "SHOW MONEY " + money(pay), 4500, 1.f, .3f, .25f);
+            big("KNOCKED OUT", "YOUR SHARE " + money(pay), 4500, 1.f, .3f, .25f);
             toast("coins.png", "Loser's share " + money(pay), g_career.injury == 2 ? "Badly hurt" : "Bruised", 6000);
             say("You stood up again. Most don't.");
         }
@@ -1589,7 +1532,7 @@ bool bout(const Venue& v, const Bout& b, const std::string& title, const Bet& be
     destroy(foe, KPed); g_foe = {};
     if (!r.won && !r.forfeit && !r.dq) { N<void>(0x1E908484004ADF5Cull, p, 100); standUp(v, p, floor, "player"); }
     if (rankOf(g_career.wins) > rankBefore)
-        say(std::string("They ask for you by name now. You're ") + rankName(rankOf(g_career.wins)) + ", and it pays better.", 6000);
+        say(std::string("I put you up a line on the poster. It says ") + rankName(rankOf(g_career.wins)) + " next to your name, and that costs me more.", 6000);
     return r.won;
 }
 
@@ -1670,7 +1613,6 @@ void survival(const Venue& v) {
     if (hard) big("SURVIVAL HARDCORE", "NO LAST ROUND   EVERY ONE WORSE THAN THE ONE BEFORE", 5000, 1.f, .3f, .25f);
     else big("SURVIVAL", "SIX ROUNDS   THREE EACH   " + money(survivalPot(kSurvivalRounds)) + " FOR ALL OF THEM", 5000);
     say(hard ? "Hardcore, huh? They keep coming, and they keep getting bigger. Your funeral." : "Three at a time, one after the other. Later on they bring toys.", 5000);
-    if (v.hasCage && !g_set.e.valid() && !g_set.standInTried) { g_set.since = ffr::now_ms() - 10000; g_set.look = 0; g_set.ask = ffr::now_ms() + 20000; setPiece(v, true); }
     wallsUp(v);
     refereeIn(v);
     const Ped p = me();
@@ -1739,10 +1681,6 @@ void evening(const Venue& v) {
     big("CAGE NIGHTS", v.name + "   SEASON " + std::to_string(g_career.season) + "   NIGHT " + std::to_string(g_career.night), 4500);
     copsOff(); limp(0); duck(0.85f);
     ringWait(v, 1500);
-    if (v.hasCage && !g_set.e.valid() && !g_set.standInTried) {  // straight in, before the cage had its time
-        g_set.since = ffr::now_ms() - 10000; g_set.look = 0; g_set.ask = ffr::now_ms() + 20000;
-        setPiece(v, true);
-    }
     wallsUp(v);
     refereeIn(v);
     ringWait(v, 2000);
@@ -1768,7 +1706,7 @@ void evening(const Venue& v) {
         }
     }
     saveCareer();
-    say("Lights out, folks. You stand at " + std::to_string(g_career.wins) + "-" + std::to_string(g_career.losses) + ".", 6000);
+    say("Mop's coming out, folks. My book has you at " + std::to_string(g_career.wins) + "-" + std::to_string(g_career.losses) + ".", 6000);
 }
 
 // ---------------------------------------------------------------- undercard: two others fight until your night starts
@@ -1837,7 +1775,7 @@ void undercard(const Venue& v, const Ped& p) {
         for (int i = 0; i < 2; ++i) { g_uc.c[i].odds = sideOdds(g_uc.c[i].strength, g_uc.c[1 - i].strength); N<void>(0xF53C7A8EE2256CF5ull, g_uc.c[i].ped, vec(v.pos), -1); }
         g_uc.state = Undercard::Bets; g_uc.side = -1; g_uc.at = 1; g_uc.stake = 0;
         g_uc.next = ffr::now_ms() + (S.betting && d < 30.f ? 25000 : 1500);
-        if (S.betting && d < 30.f) say("Undercard's up. Get to the ring if you want some of this.");
+        if (S.betting && d < 30.f) say("Two of my regulars are at it. Window's open if you feel lucky.");
         underHud();
         return;
     }
@@ -1849,7 +1787,7 @@ void undercard(const Venue& v, const Ped& p) {
         for (int i = 0; i < 2; ++i) { movement(g_uc.c[i].ped, 3); attack(g_uc.c[i].ped, g_uc.c[1 - i].ped); }
         g_uc.state = Undercard::Fight; g_uc.started = g_uc.lastHit = ffr::now_ms(); g_uc.next = g_uc.started + 1500;
         if (d < 40.f) sound(g_bell, 2, 0.6f);
-        if (!g_uc.bouts++) say("These two warm the floor up. Then it's you.");
+        if (!g_uc.bouts++) say("Get yourself something cold. I'll call you when these two are through.");
         logf("undercard: bout %d, %s vs %s, %d and %d health", g_uc.bouts, g_uc.c[0].name.c_str(), g_uc.c[1].name.c_str(), g_uc.c[0].full, g_uc.c[1].full);
         underHud();
         return;
@@ -1984,7 +1922,6 @@ void step() {
     if (g_scene < 0) { info(closedNear ? "The cage is closed. Open from 22:00 to 04:00." : ""); prompt(""); wait(250); return; }
     g_keys.poll();
     keepMusic();
-    setPiece(g_venues[g_scene], true);
     undercard(g_venues[g_scene], p);
     const V3 at = where(p);
     const Host* h = nullptr;
@@ -2016,7 +1953,7 @@ void step() {
         limp(0); say("Eleven stitches, no charge for the scar.", 4000, "STITCHES");
         return;
     }
-    if (cardDone && !wantSurvival) { say("One card a night, house rule. Tomorrow's another."); wait(300); return; }
+    if (cardDone && !wantSurvival) { say("You had your card. Even I go home sometimes."); wait(300); return; }
     if (wantSurvival) {}
     else if (g_career.injury == 2) say("You look like a dropped cake. Let Stitches see to that first.");
     else say("Go on through. I kept your spot warm.");
@@ -2239,17 +2176,15 @@ bool cage_init(const pengvin_host_api_t* h) {
     g_data = ffr::data_dir(); g_dir = ffr::mod_dir() + "/CageNights";
     std::error_code ec; fs::create_directories(g_data, ec);
     g_logFile = std::fopen((g_data + "/cage-nights.log").c_str(), "w");
-    g_venues = parseVenues(slurp(g_dir + "/venues.txt"));
-    parseFences(slurp(g_dir + "/fences.txt"), g_venues);
-    g_men = parseNames(slurp(g_dir + "/opponents_m.txt"));
-    g_women = parseNames(slurp(g_dir + "/opponents_f.txt"));
-    g_crowdModels = parseNames(slurp(g_dir + "/crowd.txt"));
+    g_venues = readPlaces(slurp(g_dir + "/places.ini"));
+    const std::string cast = slurp(g_dir + "/cast.ini");
+    g_men = readCast(cast, "men"); g_women = readCast(cast, "women"); g_crowdModels = readCast(cast, "watching");
     g_career = readCareer(slurp(g_data + "/record.ini"));
     g_foughtNight = -1;
     g_rng.s ^= static_cast<uint64_t>(std::time(nullptr)) * 0x2545F4914F6CDD1Dull; if (!g_rng.s) g_rng.s = 1;
     for (const auto& e : fs::directory_iterator(g_dir + "/ui/glyphs", ec)) if (const int w = pngWidth(e.path()); w > 0) g_glyph[e.path().filename().string()] = w;
     makeSounds();
-    logf("Cage Nights 0.6.1: %zu venues, %zu/%zu opponents, %zu crowd models, %zu glyphs, title 0x%08X, record %d-%d", g_venues.size(), g_men.size(), g_women.size(),
+    logf("Cage Nights 0.6.2: %zu venues, %zu/%zu opponents, %zu crowd models, %zu glyphs, title 0x%08X, record %d-%d", g_venues.size(), g_men.size(), g_women.size(),
          g_crowdModels.size(), g_glyph.size(), h->title_timestamp, g_career.wins, g_career.losses);
     return !g_venues.empty() && !g_men.empty();
 }
