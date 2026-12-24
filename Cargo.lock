@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "cage-nights"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "cc",
  "pengvin-mod",

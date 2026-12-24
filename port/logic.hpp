@@ -105,6 +105,18 @@ inline bool insideFence(const Venue& v, const V3& p) {
         if ((c[i].y > p.y) != (c[j].y > p.y) && p.x < (c[j].x - c[i].x) * (p.y - c[i].y) / (c[j].y - c[i].y) + c[i].x) in = !in;
     return in;
 }
+// In the way of a door: the strip that runs from the middle out through it, a metre to each side.
+inline bool inDoorway(const Venue& v, const V3& p) {
+    for (int i : v.doors) {
+        if (i < 0 || static_cast<size_t>(i) >= v.fence.size()) continue;
+        const V3 &a = v.fence[static_cast<size_t>(i)], &b = v.fence[(static_cast<size_t>(i) + 1) % v.fence.size()];
+        const float dx = (a.x + b.x) / 2 - v.pos.x, dy = (a.y + b.y) / 2 - v.pos.y, len = std::hypot(dx, dy);
+        if (len < 0.1f) continue;
+        const float px = p.x - v.pos.x, py = p.y - v.pos.y;
+        if ((px * dx + py * dy) / len > 0 && std::fabs(px * dy - py * dx) / len < 1.f) return true;
+    }
+    return false;
+}
 // Where somebody is put back in: near the middle, on the side away from the other one, and never outside.
 inline V3 backInside(const Venue& v, const V3& other) {
     V3 best = v.pos; float far = -1;

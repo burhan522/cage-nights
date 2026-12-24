@@ -690,7 +690,7 @@ void buildScene(int idx) {
             if (g_rng.chance(22)) continue;
             const float a = 6.2832f * (static_cast<float>(i) + 0.4f * static_cast<float>(g_rng.below(100)) / 100.f) / static_cast<float>(slots);
             V3 p{v.pos.x + r * std::cos(a), v.pos.y + r * std::sin(a), v.pos.z};
-            bool busy = dist2d(where(me()), p) < 1.3f;
+            bool busy = dist2d(where(me()), p) < 1.3f || inDoorway(v, p);
             for (const Thing& t : g_things) busy = busy || (dist2d(t.pos, p) < (t.kind == KVeh ? 3.2f : t.crowd ? 0.7f : 1.3f));
             if (busy || !groundAt(p)) continue;
             const Ped c = standing(g_crowdModels[g_rng.below(static_cast<uint32_t>(g_crowdModels.size()))], p, headingTo(p, v.pos), true);
@@ -1884,7 +1884,13 @@ bool undercardBet(const Venue& v) {
     if (g_keys.no) { g_uc.at = (g_uc.at + 1) % list.size(); return true; }
     if (!g_keys.yes) return true;
     prompt(""); hud([](Hud& h) { h.betLine.clear(); });
-    if (s && !takeMoney(v, s)) { say("You don't have that on you."); return true; }
+    if (s) {
+        // Leaving, dying or switching the mod off can only end the wait for the wallet, before anything is taken.
+        bool taken = false;
+        try { taken = takeMoney(v, s); }
+        catch (const Left&) { logf("undercard bet dropped, nothing taken"); g_noWeapons = false; g_lightOn = false; stopUndercard(); return true; }
+        if (!taken) { say("You don't have that on you."); return true; }
+    }
     if (s) { g_uc.stake = g_career.stake = s; saveCareer(); logf("undercard bet: $%lld on %s at %.2f", static_cast<long long>(s), c.name.c_str(), static_cast<double>(c.odds)); }
     g_uc.asking = false; g_uc.next = ffr::now_ms() + 1200;
     underHud();
@@ -1971,6 +1977,7 @@ void fiberMain(uintptr_t) {
         logf("script fiber running");
         while (!ffr::g_shutting_down) {
             try { step(); }
+            catch (const Left&) { logf("left outside a night, carrying on"); clearScene(); }
             catch (const vh::Missing& m) { logf("missing call 0x%016llX, pausing", static_cast<unsigned long long>(m.id)); wait(5000); }
             wait();
         }
@@ -2184,7 +2191,7 @@ bool cage_init(const pengvin_host_api_t* h) {
     g_rng.s ^= static_cast<uint64_t>(std::time(nullptr)) * 0x2545F4914F6CDD1Dull; if (!g_rng.s) g_rng.s = 1;
     for (const auto& e : fs::directory_iterator(g_dir + "/ui/glyphs", ec)) if (const int w = pngWidth(e.path()); w > 0) g_glyph[e.path().filename().string()] = w;
     makeSounds();
-    logf("Cage Nights 0.6.2: %zu venues, %zu/%zu opponents, %zu crowd models, %zu glyphs, title 0x%08X, record %d-%d", g_venues.size(), g_men.size(), g_women.size(),
+    logf("Cage Nights 0.6.3: %zu venues, %zu/%zu opponents, %zu crowd models, %zu glyphs, title 0x%08X, record %d-%d", g_venues.size(), g_men.size(), g_women.size(),
          g_crowdModels.size(), g_glyph.size(), h->title_timestamp, g_career.wins, g_career.losses);
     return !g_venues.empty() && !g_men.empty();
 }

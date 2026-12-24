@@ -1,5 +1,5 @@
 name = "Cage Nights"
-version = "0.6.2"
+version = "0.6.3"
 author = "burhan522"
 description = "Underground cage fights at night: walk up to Marguerite at one of the map pins from 22:00, step into the ring and fight a card, or Survival, for cash."
 library = "libcage_nights.so"
