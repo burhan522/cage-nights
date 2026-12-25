@@ -1,0 +1,1087 @@
+{
+ "fighters": [
+  {
+   "id": "ruslan",
+   "name": "Ruslan",
+   "female": false,
+   "model": "cs_felipe",
+   "rung": 4,
+   "kind": "pressure",
+   "tag": "walks forward, never loud",
+   "lines": {
+    "entrance": [
+     "You talk. I work."
+    ],
+    "swing": [
+     "Where's your mouth?",
+     "Say it again.",
+     "Say it. Say it now.",
+     "Why so quiet?",
+     "Look at me."
+    ],
+    "hurt": [
+     "Good.",
+     "More.",
+     "No problem."
+    ],
+    "tired": [
+     "I have all night."
+    ],
+    "up": [
+     "Okay. Now we fight."
+    ],
+    "win": [
+     "Next time, be humble."
+    ],
+    "lose": [
+     "Respect."
+    ],
+    "rival_lost": [
+     "You got lucky. Not tonight.",
+     "I watched you. I know you now."
+    ],
+    "rival_won": [
+     "You again?",
+     "Didn't you learn?"
+    ]
+   }
+  },
+  {
+   "id": "declan",
+   "name": "Declan",
+   "female": false,
+   "model": "ie_gangi_m_00",
+   "rung": 1,
+   "kind": "brawler",
+   "tag": "king before the bell, small after it",
+   "lines": {
+    "entrance": [
+     "Two minutes. Then I'm at the bar."
+    ],
+    "swing": [
+     "Too easy!",
+     "Is this him? Is this the guy?",
+     "You don't belong here!"
+    ],
+    "hurt": [
+     "That's it?",
+     "I felt nothing!",
+     "Come on! Come on!"
+    ],
+    "hurt_low": [
+     "Relax, man. Relax.",
+     "It's just a fight, yeah?",
+     "Alright, alright..."
+    ],
+    "up": [
+     "I slipped."
+    ],
+    "win": [
+     "I told every one of you!"
+    ],
+    "lose": [
+     "Run it back. I want it back."
+    ],
+    "rival_lost": [
+     "You got lucky. Not tonight.",
+     "I watched you. I know you now."
+    ],
+    "rival_won": [
+     "You again?",
+     "Didn't you learn?"
+    ]
+   }
+  },
+  {
+   "id": "mack",
+   "name": "Mack",
+   "female": false,
+   "model": "ie_fhtc_m_00",
+   "rung": 2,
+   "kind": "heavy",
+   "tag": "hardly talks",
+   "lines": {
+    "entrance": [
+     "(stares)"
+    ],
+    "swing": [
+     "Stay down.",
+     "Quit moving."
+    ],
+    "hurt": [
+     "Fuck!",
+     "Come here.",
+     "That all?"
+    ],
+    "up": [
+     "Get off me."
+    ],
+    "win": [
+     "Who's next?"
+    ],
+    "lose": [
+     "(groans)"
+    ],
+    "rival_lost": [
+     "You got lucky. Not tonight.",
+     "I watched you. I know you now."
+    ],
+    "rival_won": [
+     "You again?",
+     "Didn't you learn?"
+    ]
+   }
+  },
+  {
+   "id": "jess",
+   "name": "Jess",
+   "female": true,
+   "model": "g_f_m_polillanegra_00",
+   "rung": 1,
+   "kind": "flurry",
+   "tag": "takes it personally",
+   "lines": {
+    "entrance": [
+     "Heard you been talking about me."
+    ],
+    "swing": [
+     "Still funny?",
+     "Say my name.",
+     "Where you going?"
+    ],
+    "hurt": [
+     "Okay, asshole.",
+     "Oh, now you're mad?",
+     "Hit me like you mean it!"
+    ],
+    "up": [
+     "I'm fine. I'm fine!"
+    ],
+    "win": [
+     "Pay me."
+    ],
+    "lose": [
+     "We're not done, you and me."
+    ],
+    "rival_lost": [
+     "You got lucky. Not tonight.",
+     "I watched you. I know you now."
+    ],
+    "rival_won": [
+     "You again?",
+     "Didn't you learn?"
+    ]
+   }
+  },
+  {
+   "id": "vera",
+   "name": "Vera",
+   "female": true,
+   "model": "ie_atss_f_00",
+   "rung": 4,
+   "kind": "counter",
+   "tag": "wears you down, calmly",
+   "lines": {
+    "entrance": [
+     "You can still go home."
+    ],
+    "swing": [
+     "Breathe.",
+     "You want to stop?",
+     "Give up. It's okay."
+    ],
+    "hurt": [
+     "Hm.",
+     "You're tired.",
+     "Slower now."
+    ],
+    "up": [
+     "Continue."
+    ],
+    "win": [
+     "I gave you a chance."
+    ],
+    "lose": [
+     "...Good."
+    ],
+    "rival_lost": [
+     "You got lucky. Not tonight.",
+     "I watched you. I know you now."
+    ],
+    "rival_won": [
+     "You again?",
+     "Didn't you learn?"
+    ]
+   }
+  },
+  {
+   "id": "tito",
+   "name": "Tito",
+   "female": false,
+   "model": "ie_gangi_m_00",
+   "rung": 0,
+   "kind": "brawler",
+   "tag": "laughs at everything",
+   "lines": {
+    "entrance": [
+     "Bro, you're my warm-up?"
+    ],
+    "swing": [
+     "Boom!",
+     "Ha! Got you!",
+     "You like that?"
+    ],
+    "hurt": [
+     "Ha! Okay!",
+     "Again, bro!",
+     "That tickles!"
+    ],
+    "hurt_low": [
+     "Okay, ow.",
+     "Not funny, bro."
+    ],
+    "tired": [
+     "Hold up. Hold up."
+    ],
+    "up": [
+     "Who turned the lights off?"
+    ],
+    "win": [
+     "Easiest money, bro!"
+    ],
+    "lose": [
+     "Don't post that."
+    ],
+    "rival_lost": [
+     "I was drunk last time."
+    ],
+    "rival_won": [
+     "My favorite customer!"
+    ]
+   }
+  },
+  {
+   "id": "wade",
+   "name": "Wade",
+   "female": false,
+   "model": "ie_fhtc_m_00",
+   "rung": 0,
+   "kind": "heavy",
+   "tag": "fights to pay the rent",
+   "lines": {
+    "entrance": [
+     "Nothing personal."
+    ],
+    "swing": [
+     "Stay there.",
+     "Sorry, man.",
+     "Just go down."
+    ],
+    "hurt": [
+     "Yeah, yeah.",
+     "Keep going.",
+     "I've had worse."
+    ],
+    "hurt_low": [
+     "Ah, my back.",
+     "Shit. Okay."
+    ],
+    "tired": [
+     "Too old for this."
+    ],
+    "up": [
+     "I'm up. I'm up."
+    ],
+    "win": [
+     "Go home, kid."
+    ],
+    "lose": [
+     "I needed that money, man."
+    ],
+    "rival_lost": [
+     "You cost me last time."
+    ],
+    "rival_won": [
+     "You really want this again?"
+    ]
+   }
+  },
+  {
+   "id": "nico",
+   "name": "Nico",
+   "female": false,
+   "model": "cs_felipe",
+   "rung": 1,
+   "kind": "flurry",
+   "tag": "pretty boy, guards his face",
+   "lines": {
+    "entrance": [
+     "Not the face. I mean it."
+    ],
+    "swing": [
+     "Pretty, right?",
+     "Too slow!",
+     "Watch the hands!"
+    ],
+    "hurt": [
+     "Not the face!",
+     "Missed the good side!",
+     "Jealous?"
+    ],
+    "hurt_low": [
+     "Am I bleeding? Am I bleeding?",
+     "My nose, man!"
+    ],
+    "tired": [
+     "Give me a second."
+    ],
+    "up": [
+     "How do I look?"
+    ],
+    "win": [
+     "Still pretty!"
+    ],
+    "lose": [
+     "Somebody get a mirror."
+    ],
+    "rival_lost": [
+     "You owe me a nose."
+    ],
+    "rival_won": [
+     "You kept the scar? Cute."
+    ]
+   }
+  },
+  {
+   "id": "boyd",
+   "name": "Boyd",
+   "female": false,
+   "model": "ie_gangi_m_00",
+   "rung": 2,
+   "kind": "heavy",
+   "tag": "swamp man, smells like it",
+   "lines": {
+    "entrance": [
+     "You're a little thing, ain't you?"
+    ],
+    "swing": [
+     "Hold still.",
+     "Come here, boy.",
+     "Where you running?"
+    ],
+    "hurt": [
+     "That it?",
+     "Do it again.",
+     "Harder."
+    ],
+    "hurt_low": [
+     "Well, shit.",
+     "Alright. Alright now."
+    ],
+    "tired": [
+     "Hot in here."
+    ],
+    "up": [
+     "You should've kept going."
+    ],
+    "win": [
+     "Told you. Little thing."
+    ],
+    "lose": [
+     "You got me. Damn."
+    ],
+    "rival_lost": [
+     "I been waiting on you."
+    ],
+    "rival_won": [
+     "Back for more, huh?"
+    ]
+   }
+  },
+  {
+   "id": "ozzie",
+   "name": "Ozzie",
+   "female": false,
+   "model": "ie_fhtc_m_00",
+   "rung": 2,
+   "kind": "counter",
+   "tag": "counts out loud",
+   "lines": {
+    "entrance": [
+     "I give you forty seconds."
+    ],
+    "swing": [
+     "One.",
+     "That's two.",
+     "Told you. Left side."
+    ],
+    "hurt": [
+     "Predictable.",
+     "I saw that.",
+     "Third time. Same hand."
+    ],
+    "hurt_low": [
+     "That wasn't in the plan.",
+     "Wait. Wait."
+    ],
+    "tired": [
+     "Slow down. Think."
+    ],
+    "up": [
+     "I counted that."
+    ],
+    "win": [
+     "Forty seconds. Like I said."
+    ],
+    "lose": [
+     "Bad math."
+    ],
+    "rival_lost": [
+     "I did my homework."
+    ],
+    "rival_won": [
+     "Same mistake. Same guy."
+    ]
+   }
+  },
+  {
+   "id": "dre",
+   "name": "Dre",
+   "female": false,
+   "model": "cs_felipe",
+   "rung": 3,
+   "kind": "pressure",
+   "tag": "used to be somebody",
+   "lines": {
+    "entrance": [
+     "I was on posters once."
+    ],
+    "swing": [
+     "Remember me now?",
+     "That's experience.",
+     "Stand there. Learn."
+    ],
+    "hurt": [
+     "Felt that in ninety-nine.",
+     "That's a baby punch.",
+     "I taught that punch."
+    ],
+    "hurt_low": [
+     "Knees are talking.",
+     "Old bones. Old bones."
+    ],
+    "tired": [
+     "One more round. Always one more."
+    ],
+    "up": [
+     "I've been down in better places."
+    ],
+    "win": [
+     "Still got it. Still got it!"
+    ],
+    "lose": [
+     "Take the poster down."
+    ],
+    "rival_lost": [
+     "Old dogs remember."
+    ],
+    "rival_won": [
+     "Class is in session."
+    ]
+   }
+  },
+  {
+   "id": "ivo",
+   "name": "Ivo",
+   "female": false,
+   "model": "ie_fhtc_m_00",
+   "rung": 3,
+   "kind": "heavy",
+   "tag": "very polite, hits very hard",
+   "lines": {
+    "entrance": [
+     "Good evening. I am sorry in advance."
+    ],
+    "swing": [
+     "Excuse me.",
+     "Pardon.",
+     "This one is for you."
+    ],
+    "hurt": [
+     "Thank you.",
+     "Very nice.",
+     "Please, once more."
+    ],
+    "hurt_low": [
+     "Oh. Oh, that is bad.",
+     "May we pause?"
+    ],
+    "tired": [
+     "One moment, please."
+    ],
+    "up": [
+     "That was rude of me."
+    ],
+    "win": [
+     "It was a pleasure."
+    ],
+    "lose": [
+     "Well done. Truly."
+    ],
+    "rival_lost": [
+     "I have thought about you often."
+    ],
+    "rival_won": [
+     "How lovely. You again."
+    ]
+   }
+  },
+  {
+   "id": "sal",
+   "name": "Sal",
+   "female": false,
+   "model": "cs_felipe",
+   "rung": 3,
+   "kind": "brawler",
+   "tag": "bets on himself, always",
+   "lines": {
+    "entrance": [
+     "I got money on me. Don't be slow."
+    ],
+    "swing": [
+     "Pay up!",
+     "Come on, tough guy!",
+     "You see that? You see that?"
+    ],
+    "hurt": [
+     "I'm good! I'm good!",
+     "Lucky shot!",
+     "My turn!"
+    ],
+    "hurt_low": [
+     "Wait. Wait a second.",
+     "Not like this, come on."
+    ],
+    "tired": [
+     "Gimme a minute."
+    ],
+    "up": [
+     "Nobody saw that."
+    ],
+    "win": [
+     "Where's my money? Where's my money!"
+    ],
+    "lose": [
+     "Don't tell my wife."
+    ],
+    "rival_lost": [
+     "You owe me. You know what you owe me."
+    ],
+    "rival_won": [
+     "Easy money's back."
+    ]
+   }
+  },
+  {
+   "id": "cruz",
+   "name": "Cruz",
+   "female": false,
+   "model": "ie_gangi_m_00",
+   "rung": 4,
+   "kind": "counter",
+   "tag": "never blinks",
+   "lines": {
+    "entrance": [
+     "You blinked first."
+    ],
+    "swing": [
+     "Eyes up.",
+     "There you are.",
+     "I see you."
+    ],
+    "hurt": [
+     "I'm still looking.",
+     "Blink.",
+     "Nothing."
+    ],
+    "hurt_low": [
+     "Good eyes.",
+     "Careful now."
+    ],
+    "tired": [
+     "I can wait."
+    ],
+    "up": [
+     "Didn't blink."
+    ],
+    "win": [
+     "Close them now."
+    ],
+    "lose": [
+     "You saw me."
+    ],
+    "rival_lost": [
+     "I see you in my sleep."
+    ],
+    "rival_won": [
+     "Same eyes. Same fear."
+    ]
+   }
+  },
+  {
+   "id": "roxy",
+   "name": "Roxy",
+   "female": true,
+   "model": "s_f_x_aa_warehouseworker_00",
+   "rung": 0,
+   "kind": "brawler",
+   "tag": "came straight from the night shift",
+   "lines": {
+    "entrance": [
+     "Make it quick. I'm tired."
+    ],
+    "swing": [
+     "Move.",
+     "Get off me!",
+     "You done yet?"
+    ],
+    "hurt": [
+     "Ow. Dick.",
+     "Seriously?",
+     "Try that again."
+    ],
+    "hurt_low": [
+     "My shoulder. Fuck.",
+     "Okay, that hurt."
+    ],
+    "tired": [
+     "I'm so tired of this."
+    ],
+    "up": [
+     "No. No, we're not done."
+    ],
+    "win": [
+     "Can I go now?"
+    ],
+    "lose": [
+     "Whatever. I'm going home."
+    ],
+    "rival_lost": [
+     "I thought about this all week."
+    ],
+    "rival_won": [
+     "You again. Great."
+    ]
+   }
+  },
+  {
+   "id": "tash",
+   "name": "Tash",
+   "female": true,
+   "model": "g_f_m_polillanegra_00",
+   "rung": 0,
+   "kind": "flurry",
+   "tag": "streams everything",
+   "lines": {
+    "entrance": [
+     "You filming this? Film this."
+    ],
+    "swing": [
+     "You see that?",
+     "Oh my God, you're slow!",
+     "Come on, hit me!"
+    ],
+    "hurt": [
+     "Not the hair!",
+     "Are you serious?",
+     "Oh, you're dead."
+    ],
+    "hurt_low": [
+     "Stop filming. Stop filming!",
+     "That hurt. For real."
+    ],
+    "tired": [
+     "Okay. Okay. One sec."
+    ],
+    "up": [
+     "Don't laugh. Don't you laugh!"
+    ],
+    "win": [
+     "Post that, bitch!"
+    ],
+    "lose": [
+     "Delete it. Delete that."
+    ],
+    "rival_lost": [
+     "Everybody saw that video. Everybody."
+    ],
+    "rival_won": [
+     "You want to go viral again?"
+    ]
+   }
+  },
+  {
+   "id": "marisol",
+   "name": "Marisol",
+   "female": true,
+   "model": "s_f_x_aa_warehouseworker_00",
+   "rung": 1,
+   "kind": "pressure",
+   "tag": "somebody's mother",
+   "lines": {
+    "entrance": [
+     "Does your mother know you're here?"
+    ],
+    "swing": [
+     "Stand up straight!",
+     "Don't you walk away!",
+     "Look at me when I hit you!"
+    ],
+    "hurt": [
+     "I raised four boys.",
+     "Is that a slap?",
+     "Careful, mijo."
+    ],
+    "hurt_low": [
+     "Ay, my hip.",
+     "Enough. Enough now."
+    ],
+    "tired": [
+     "Let mama breathe."
+    ],
+    "up": [
+     "I've had three hours sleep."
+    ],
+    "win": [
+     "Now go eat something."
+    ],
+    "lose": [
+     "Don't tell my kids."
+    ],
+    "rival_lost": [
+     "I told my sister about you."
+    ],
+    "rival_won": [
+     "You never listen, do you?"
+    ]
+   }
+  },
+  {
+   "id": "britt",
+   "name": "Britt",
+   "female": true,
+   "model": "ie_atss_f_00",
+   "rung": 2,
+   "kind": "flurry",
+   "tag": "smiles while she does it",
+   "lines": {
+    "entrance": [
+     "Oh, this is going to be fun."
+    ],
+    "swing": [
+     "Smile!",
+     "Peekaboo.",
+     "Didn't like that one?"
+    ],
+    "hurt": [
+     "Mmm. Again.",
+     "You're cute.",
+     "Ooh, angry."
+    ],
+    "hurt_low": [
+     "Okay, not fun.",
+     "Stop it. Stop."
+    ],
+    "tired": [
+     "Don't go anywhere."
+    ],
+    "up": [
+     "Miss me?"
+    ],
+    "win": [
+     "Call me!"
+    ],
+    "lose": [
+     "I hate you a little."
+    ],
+    "rival_lost": [
+     "I practiced on your picture."
+    ],
+    "rival_won": [
+     "Couldn't stay away?"
+    ]
+   }
+  },
+  {
+   "id": "dusty",
+   "name": "Dusty",
+   "female": true,
+   "model": "s_f_x_aa_warehouseworker_00",
+   "rung": 2,
+   "kind": "heavy",
+   "tag": "trucker, no patience",
+   "lines": {
+    "entrance": [
+     "You're in my way."
+    ],
+    "swing": [
+     "Get down.",
+     "Out of my way!",
+     "You feel that one?"
+    ],
+    "hurt": [
+     "Huh.",
+     "That's nothing.",
+     "You hit like you talk."
+    ],
+    "hurt_low": [
+     "Son of a bitch.",
+     "Okay. Okay, wait."
+    ],
+    "tired": [
+     "Damn heat."
+    ],
+    "up": [
+     "I ain't leaving."
+    ],
+    "win": [
+     "Now move."
+    ],
+    "lose": [
+     "Get me out of here."
+    ],
+    "rival_lost": [
+     "Drove nine hours for this."
+    ],
+    "rival_won": [
+     "Still in my way."
+    ]
+   }
+  },
+  {
+   "id": "noor",
+   "name": "Noor",
+   "female": true,
+   "model": "ie_atss_f_00",
+   "rung": 3,
+   "kind": "counter",
+   "tag": "studies you like an exam",
+   "lines": {
+    "entrance": [
+     "I watched all your fights. Both."
+    ],
+    "swing": [
+     "Wrong.",
+     "Hands lower. Thank you.",
+     "You always do that."
+    ],
+    "hurt": [
+     "Expected.",
+     "Weak side. Noted.",
+     "Is that your best?"
+    ],
+    "hurt_low": [
+     "That's new.",
+     "Okay. Rethink."
+    ],
+    "tired": [
+     "Breathe in. Breathe out."
+    ],
+    "up": [
+     "I learned something."
+    ],
+    "win": [
+     "You failed."
+    ],
+    "lose": [
+     "I'll study."
+    ],
+    "rival_lost": [
+     "Page one was you."
+    ],
+    "rival_won": [
+     "No homework again?"
+    ]
+   }
+  },
+  {
+   "id": "candy",
+   "name": "Candy",
+   "female": true,
+   "model": "g_f_m_polillanegra_00",
+   "rung": 3,
+   "kind": "brawler",
+   "tag": "sweet name, bad temper",
+   "lines": {
+    "entrance": [
+     "Call me sweetie. I dare you."
+    ],
+    "swing": [
+     "Sweet enough?",
+     "Who's sweetie now?",
+     "Eat that!"
+    ],
+    "hurt": [
+     "Oh, you're dead.",
+     "Wrong girl!",
+     "I'm gonna bite you!"
+    ],
+    "hurt_low": [
+     "My tooth. My tooth!",
+     "I'm not crying!"
+    ],
+    "tired": [
+     "I'm just getting mad."
+    ],
+    "up": [
+     "Now I'm really mad."
+    ],
+    "win": [
+     "Bye, sweetie."
+    ],
+    "lose": [
+     "This isn't over. It's not!"
+    ],
+    "rival_lost": [
+     "I kept that tooth."
+    ],
+    "rival_won": [
+     "Back for dessert?"
+    ]
+   }
+  },
+  {
+   "id": "mother",
+   "name": "Mother",
+   "female": true,
+   "model": "ie_atss_f_00",
+   "rung": 4,
+   "kind": "pressure",
+   "tag": "nobody knows her real name",
+   "lines": {
+    "entrance": [
+     "Come here, little one."
+    ],
+    "swing": [
+     "Hush.",
+     "Sleep now.",
+     "Don't fight it."
+    ],
+    "hurt": [
+     "There, there.",
+     "Let it out.",
+     "Is that all, baby?"
+    ],
+    "hurt_low": [
+     "Naughty.",
+     "You hurt Mother."
+    ],
+    "tired": [
+     "Mother is patient."
+    ],
+    "up": [
+     "Mother isn't finished."
+    ],
+    "win": [
+     "Good night."
+    ],
+    "lose": [
+     "You grew up."
+    ],
+    "rival_lost": [
+     "You broke Mother's heart."
+    ],
+    "rival_won": [
+     "You came home."
+    ]
+   }
+  }
+ ],
+ "announcer": {
+  "welcome": [
+   "You're late. Cash first.",
+   "No knives, no guns. You in or not?"
+  ],
+  "opener": [
+   "These two don't like each other."
+  ],
+  "big_hit": [
+   "Oh, shit!",
+   "Did you hear that?"
+  ],
+  "hurt_m": [
+   "He's hurt! He's hurt!"
+  ],
+  "hurt_f": [
+   "She's hurt! She's hurt!"
+  ],
+  "down": [
+   "Get up! Get up!"
+  ],
+  "talking": [
+   "They're still talking!"
+  ],
+  "over": [
+   "That's it! It's over!"
+  ],
+  "paid": [
+   "Here's your money. Now get out of here."
+  ],
+  "main": [
+   "Main event. Don't embarrass me."
+  ],
+  "title": [
+   "This one's for the belt."
+  ],
+  "gauntlet": [
+   "They keep coming till you quit."
+  ],
+  "fight": [
+   "Go! Go!",
+   "Fight!"
+  ],
+  "round": [
+   "Again! Get in there!"
+  ],
+  "last_round": [
+   "Last round! Last round!"
+  ],
+  "round_over": [
+   "Time! Corners!"
+  ],
+  "up": [
+   "He's up! No way!",
+   "Still standing!"
+  ],
+  "warning": [
+   "Not on the floor! Last warning!"
+  ],
+  "point_off": [
+   "That's a point off!"
+  ],
+  "disqualified": [
+   "You're out! Get out of my cage!"
+  ],
+  "come_back": [
+   "Get back in the cage!"
+  ],
+  "lose": [
+   "You're done. Go home."
+  ],
+  "draw": [
+   "Nobody won. Nobody!"
+  ],
+  "no_contest": [
+   "Forget it. Money back."
+  ],
+  "belt": [
+   "New champ! Somebody clean the belt!"
+  ],
+  "cash_out": [
+   "Smart. Take it and run."
+  ],
+  "next_up": [
+   "Next one! Send them in!"
+  ]
+ }
+}

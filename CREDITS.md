@@ -1,10 +1,13 @@
 # Credits
 
-- **[Fight Club VI](https://github.com/eyedeuh/Fight-Club-VI) by eyedeuh**: Cage Nights started out from it. Earlier versions used its three
-  clubs, its data file setup and reworded versions of its dialogue. The clubs, the host, the lines and the data files have since been replaced.
-- **Florinida FR** by ItsMK1 and its PengVIn port: `port/pengvin_native.hpp` and `port/patrol/`. GPL-3.0-or-later.
-- **Mimi Police**: `src/wallet.rs`. GPL-3.0-or-later.
-- **PengVIn**: `crates/pengvin-mod`. GPL-3.0-or-later.
-- **VISE** (MIT, letilav0), **ViceNet** and **larp**: how the game's own message cards, prompts and subtitles are called (`port/game_ui.hpp`).
-- **worldsmith** (GPL-3.0-or-later), **woxa99** and **Kerosene** (MIT): how money is paid into an empty wallet (`src/wallet.rs`).
-- **Teko** font by the Teko Project Authors: SIL Open Font License 1.1 (`port/design/font/OFL.txt`).
+- **Cage Nights**: burhan522, written with Claude (Anthropic). GPL-3.0-or-later.
+- **Where it comes from**: up to 0.6.3 Cage Nights was another mod under the same name, which started out from [Fight Club VI](https://github.com/eyedeuh/Fight-Club-VI) by eyedeuh. Version 1.0.0 is written anew, and nothing from Fight Club VI's data files is in it. How a bout runs and how people get back on their feet follows what was learned with those versions.
+- **Model names** of the fighters: the public list of Kerosene (ACDevkit) as carried by VISE, MIT.
+- **PengVIn** and its mod SDK (`crates/pengvin-mod`, `crates/vise-bridge`): the PengVIn authors. The licence is stated in each crate.
+- **VISE** by letilav0, MIT: people, objects, cash and subtitles are ordered through its commands, and its public lists of commands and props were used. How a creation order reports its object back (`src/maker.rs`) was worked out by VISE.
+- **Subtitles** use the game's own display. How it is called was worked out by VISE (MIT), ViceNet (MIT) and larp; this mod goes through VISE's command.
+- **Voices**: designed and spoken with ElevenLabs. No cloned voices, no real fighters.
+- **Crowd and bell**: ElevenLabs sound effects, made for the earlier versions.
+- **The six places** were picked and measured for the earlier versions by burhan522 and are used again here.
+
+VISE's licence text is in `LICENSE-VISE.txt`.

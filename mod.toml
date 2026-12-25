@@ -1,6 +1,7 @@
 name = "Cage Nights"
-version = "0.6.3"
+version = "1.0.0"
 author = "burhan522"
-description = "Underground cage fights at night: walk up to Marguerite at one of the map pins from 22:00, step into the ring and fight a card, or Survival, for cash."
+description = "Illegal cage fights after dark: six cages, 22 fighters who never shut up, bets, survival and a belt."
 library = "libcage_nights.so"
+requires = ["vise"]
 enabled = false

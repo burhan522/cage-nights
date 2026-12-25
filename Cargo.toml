@@ -1,23 +1,24 @@
 [package]
 name = "cage-nights"
-description = "Underground cage fights for PengVIn"
-version = "0.6.3"
+description = "Cage Nights: illegal cage fights after dark, for PengVIn"
+version = "1.0.0"
 edition = "2024"
 license = "GPL-3.0-or-later"
 publish = false
 
 [lib]
-crate-type = ["cdylib"]
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 pengvin-mod = { path = "crates/pengvin-mod" }
+vise-bridge = { path = "crates/vise-bridge" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
-[build-dependencies]
-cc = { version = "1.11.3", features = ["parallel"] }
+[profile.release]
+strip = true
 
-[profile.quick]
-inherits = "release"
-lto = "off"
-incremental = true
+[lints.rust]
+warnings = "deny"
 
 [workspace]

@@ -1,7 +1,7 @@
 [package]
 name = "pengvin-mod"
 description = "Native mod ABI for PengVIn"
-version = "0.3.1"
+version = "0.2.3"
 edition = "2024"
 # Mods outside this workspace build this crate with their own, older toolchains.
 rust-version = "1.98"
