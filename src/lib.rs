@@ -20,7 +20,7 @@ use game::{Backend, Game, Made, Order};
 use pengvin_mod::config::{Config, ConfigId};
 use pengvin_mod::input::{
     PadVendor,
-    PAD_A, PAD_B, PAD_DPAD_DOWN, PAD_DPAD_LEFT, PAD_DPAD_RIGHT, PAD_DPAD_UP, PAD_LEFT_SHOULDER, PAD_RIGHT_SHOULDER, Pad, VK_BACK, VK_DOWN, VK_E, VK_ESCAPE, VK_Q, VK_RETURN, VK_S, VK_UP, VK_W,
+    PAD_A, PAD_B, PAD_DPAD_DOWN, PAD_DPAD_LEFT, PAD_DPAD_RIGHT, PAD_DPAD_UP, PAD_LEFT_SHOULDER, PAD_LEFT_THUMB, PAD_RIGHT_SHOULDER, PAD_RIGHT_THUMB, Pad, VK_BACK, VK_DOWN, VK_E, VK_ESCAPE, VK_Q, VK_RETURN, VK_S, VK_UP, VK_W,
 };
 use pengvin_mod::overlay::Overlay;
 use pengvin_mod::{Host, LogLevel, NativeMod, declare_mod};
@@ -468,8 +468,8 @@ impl NativeMod for CageNights {
             self.shared.touched.store(kind, Ordering::Relaxed);
         }
         let new = now & !self.shared.pad.swap(now, Ordering::Relaxed);
-        // A shoulder button held down makes it a chord, and those belong to other mods.
-        if now & (PAD_LEFT_SHOULDER | PAD_RIGHT_SHOULDER) != 0 {
+        // A shoulder button or a stick held down makes it a chord, and those belong to other mods.
+        if now & (PAD_LEFT_SHOULDER | PAD_RIGHT_SHOULDER | PAD_LEFT_THUMB | PAD_RIGHT_THUMB) != 0 {
             return 0;
         }
         let wants = self.shared.wants.load(Ordering::Relaxed);

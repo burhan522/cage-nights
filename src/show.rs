@@ -28,6 +28,9 @@ const SEEN_SWING: u32 = 0x8969_9327;
 /// The cage of a place goes up when the player is this near, and down when they are this far.
 const RAISE_AT: f32 = 130.0;
 const GONE_AT: f32 = 200.0;
+/// So long the world has to be in view without a break before anything is shown. The first pictures after a load
+/// still lie under the loading screen.
+pub const SETTLED: f32 = 3.0;
 /// No weapons and no police up to here from the middle of the cage: ten metres around the fence.
 const PEACE: f32 = 13.6;
 
@@ -290,6 +293,8 @@ pub struct Show {
     bets: f32,
     /// The game is paused, and everything here with it.
     pub held: bool,
+    /// Seconds the world has been in view since the last load.
+    pub in_view: f32,
     /// Pressed in the settings, which can be open while the game is paused.
     asked: (bool, bool),
 }
@@ -315,7 +320,7 @@ impl Show {
             game, career, hud: Hud::default(), log, last_end: None, stage: Stage::new(seed ^ 0x51), sound, dir, talk: Talk::new(seed ^ 0x77),
             rng: Rng::new(seed), mode: Mode::Idle, pick: 0, card: None, run: Run::default(), bout: None, look: Look::default(), venue: None,
             shut: false, closed: false, greeted: false, pin_wait: 0.0, ready: None, search: None, blips: [None; PLACES.len()], pins_told: 0, slow: 0.0, pay_wait: 3.0, status: 0.0, trouble: 0.0,
-            banner_for: 0.0, result: None, note_for: 0.0, dirty, set: Settings::default(), last_foe: None, time: 0.0, came_back_said: false, caption: None, side: false, side_wait: 3.0, caged: false, beating: Default::default(), cheered: -99.0, crane_near: false, parked: None, away: 0.0, hinted: false, menu_for: 0.0, ringside: None, looks: [0; 2], cash: None, bets: 0.0, held: false, asked: (false, false),
+            banner_for: 0.0, result: None, note_for: 0.0, dirty, set: Settings::default(), last_foe: None, time: 0.0, came_back_said: false, caption: None, side: false, side_wait: 3.0, caged: false, beating: Default::default(), cheered: -99.0, crane_near: false, parked: None, away: 0.0, hinted: false, menu_for: 0.0, ringside: None, looks: [0; 2], cash: None, bets: 0.0, held: false, in_view: 0.0, asked: (false, false),
         }
     }
 
@@ -438,6 +443,15 @@ impl Show {
         }
         // No clock, no word, no order while the game stands still.
         if held {
+            return;
+        }
+        if !self.closed && !self.stage.up() && !self.seen(dt) {
+            // What still has to go goes, everything else waits. A wallet filled now could belong to the save that leaves.
+            self.stage.sweep(&mut self.game, dt);
+            self.sound.mix(|m| m.on = false);
+            self.quiet();
+            self.hud = Hud::default();
+            self.slow = 0.0;
             return;
         }
         let input = &Input { presses: input.presses.clone(), bring: self.asked.0, stop: self.asked.1 };
@@ -1038,6 +1052,16 @@ impl Show {
     /// From ten at night to six in the morning.
     fn open_now(&mut self) -> bool {
         self.set.any_hour || self.game.hour().is_some_and(|h| !(6..22).contains(&h))
+    }
+
+    /// Whether the player sees the world, and has for a moment.
+    fn seen(&mut self, dt: f32) -> bool {
+        if self.game.covered() {
+            self.in_view = 0.0;
+        } else if self.in_view < SETTLED {
+            self.in_view = if self.game.own_view() { self.in_view + dt } else { 0.0 };
+        }
+        self.in_view >= SETTLED
     }
 
     fn not_now(&mut self, h: crate::game::Handle) -> Option<&'static str> {
@@ -1762,9 +1786,8 @@ impl Show {
         }
     }
 
-    fn run_label(&self, won: bool) -> String {
-        // After a win the count has already moved on.
-        let n = if won { self.run.beaten.saturating_sub(1) } else { self.run.beaten };
+    fn run_label(&self) -> String {
+        let n = self.run.beaten;
         let (round, k) = (n / PER_ROUND + 1, n % PER_ROUND + 1);
         let pot = pot(round - 1, self.run.hard);
         if pot > 0 { format!("Round {round}   {k} of {PER_ROUND}   pot ${pot}") } else { format!("Round {round}   {k} of {PER_ROUND}") }
@@ -2130,7 +2153,8 @@ impl Show {
                     self.owe(sum);
                     match winner {
                         Some(Side::A) => {
-                            small = format!("{how}   +${sum}");
+                            // The prize is there without a bet too.
+                            small = if *stake > 0 { format!("{how}   prize ${purse}, bet pays ${}", sum - purse) } else { format!("{how}   prize ${purse}") };
                             self.speaks(*who, Cue::Lose);
                             self.announce(if progress == Progress::Belt { "belt" } else { "paid" });
                         }
@@ -2178,9 +2202,10 @@ impl Show {
                     self.log.push(format!("opener settled: {winner:?}, bet {stake} on {on:?}, {sum} paid"));
                 }
                 Card::Gauntlet { who, .. } => {
-                    // The entry is spent.
-                    let fee = std::mem::take(&mut self.career.open_bet);
-                    self.career.earned -= fee;
+                    // The entry is spent, but not on a draw at the very start: should the next one be called off, it goes back.
+                    if winner.is_some() || self.run.beaten > 0 {
+                        self.career.earned -= std::mem::take(&mut self.career.open_bet);
+                    }
                     if winner == Some(Side::B) {
                         self.speaks(*who, Cue::Win);
                         self.log.push(format!("{} lost after {}", self.run.name(), self.run.beaten));
@@ -2240,13 +2265,15 @@ impl Show {
         if !matches!(self.mode, Mode::Menu(_)) && self.ringside.is_none() {
             self.hud.menu = None;
         }
+        // Once it is over the run may already be paid out and empty: the line stays as it was.
+        let shown = self.hud.fight.take().map(|f| f.round).filter(|_| matches!(self.mode, Mode::After { .. }));
         self.hud.fight = match (&self.bout, &self.card, &self.mode) {
             (Some(b), Some(card), Mode::Fight | Mode::After { .. }) => Some(FightView {
                 names: self.names(card),
                 hp: [0, 1].map(|i| (b.c[i].hp / b.c[i].max).clamp(0.0, 1.0)),
                 tank: [0, 1].map(|i| (b.c[i].tank / 100.0).clamp(0.0, 1.0)),
                 downs: [b.c[0].downs, b.c[1].downs],
-                round: if b.rules.rounds == 1 { self.run_label(matches!(b.over(), Some(End::Win(Side::A, _)))) } else { format!("Round {} of {}", b.round, b.rules.rounds) },
+                round: if b.rules.rounds == 1 { shown.unwrap_or_else(|| self.run_label()) } else { format!("Round {} of {}", b.round, b.rules.rounds) },
                 clock: if let Phase::Break(t) = b.phase { t } else { b.clock.max(0.0) },
                 player: card.with_player(),
             }),

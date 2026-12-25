@@ -403,6 +403,21 @@ impl Game {
         self.yes(&c::GET_IS_LOADING_SCREEN_ACTIVE, &[])
     }
 
+    /// The player does not see the world: a load, black, or the change to the other one of the two.
+    pub fn covered(&mut self) -> bool {
+        self.loading() || self.yes(&c::IS_PLAYER_SWITCH_IN_PROGRESS, &[]) || !self.not_denied(&c::IS_SCREEN_FADED_IN) || self.player().is_none()
+    }
+
+    /// The view is the player's own and the world around is there. While aiming the game may say no.
+    pub fn own_view(&mut self) -> bool {
+        !self.yes(&c::IS_LOAD_SCENE_ACTIVE, &[]) && self.not_denied(&c::IS_GAMEPLAY_CAM_RENDERING)
+    }
+
+    /// Yes, or no answer at all: a command that is missing must not keep the mod silent for good.
+    fn not_denied(&mut self, cmd: &'static Cmd) -> bool {
+        self.call(cmd, &[]).is_none_or(|r| r[0] & 0xFF != 0)
+    }
+
     fn number(&mut self, cmd: &'static Cmd) -> i32 {
         self.call(cmd, &[]).map_or(0, |r| r[0] as i32)
     }

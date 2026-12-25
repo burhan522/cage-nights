@@ -65,6 +65,11 @@ struct World {
     tickets: BTreeMap<u64, (f32, Thing)>,
     paused: bool,
     loading: bool,
+    /// Not black and no loading screen, but not faded in yet.
+    dim: bool,
+    switching: bool,
+    streaming: bool,
+    filmed: bool,
     /// The game itself knocks out whoever the player hits.
     brutal: bool,
     soon: Vec<(f32, u64, V3, f32, bool)>,
@@ -134,7 +139,7 @@ impl World {
         let strikes = include_bytes!("../data/strikes.bin");
         let pick = |i: usize| u32::from_le_bytes(strikes[i * 4..i * 4 + 4].try_into().unwrap());
         Self {
-            things, next: 100, direct: true, missing: Vec::new(), radios: BTreeSet::new(), stations: BTreeMap::new(), clock: 0.0, tickets: BTreeMap::new(), paused: false, loading: false, brutal: false, soon: Vec::new(), cash: 5000, hour: 22, mission: false, vehicle: false, faded: false, wanted: 0, ignored: false,
+            things, next: 100, direct: true, missing: Vec::new(), radios: BTreeSet::new(), stations: BTreeMap::new(), clock: 0.0, tickets: BTreeMap::new(), paused: false, loading: false, dim: false, switching: false, streaming: false, filmed: false, brutal: false, soon: Vec::new(), cash: 5000, hour: 22, mission: false, vehicle: false, faded: false, wanted: 0, ignored: false,
             blips: BTreeMap::new(), seen: BTreeSet::new(), hangs: false, godmode: false, moves: vec![pick(700), pick(90), pick(1100)], stubborn: false, stiff: false, haunted: false, gun: false, no_punch: false, held_back: 0, snaps: 0, floors: false, max_wanted: 5, pace: 1.0, cams: BTreeSet::new(), filming: false, guarded: BTreeSet::new(), lamp: 0, pacifist: false, blind: false, no_peds: false, no_panels: false,
             wallet_shut: false, slope: false, flaky: 0, calls: 0, requested: BTreeMap::new(), aborted: 0, wrong: Vec::new(), captions: Vec::new(), rng: Rng::new(3),
         }
@@ -359,6 +364,10 @@ impl Backend for Fake {
         if is(&c::GET_CLOCK_HOURS) { return one(w.hour as u64); }
         if is(&c::IS_SCREEN_FADED_OUT) { return one(w.faded as u64); }
         if is(&c::GET_PAUSE_STATE_FLAGS) { return one(if w.paused { 4 } else { 0 }); }
+        if is(&c::IS_SCREEN_FADED_IN) { return one((!w.faded && !w.dim) as u64); }
+        if is(&c::IS_PLAYER_SWITCH_IN_PROGRESS) { return one(w.switching as u64); }
+        if is(&c::IS_LOAD_SCENE_ACTIVE) { return one(w.streaming as u64); }
+        if is(&c::IS_GAMEPLAY_CAM_RENDERING) { return one(!w.filmed as u64); }
         if is(&c::GET_IS_LOADING_SCREEN_ACTIVE) { return one(w.loading as u64); }
         if w.paused { w.bad(format!("{} while the game is paused", cmd.name)); }
         if is(&c::VISE_IS_MISSION_ACTIVE) { return one(w.mission as u64); }
@@ -666,7 +675,8 @@ impl Rig {
     fn at(dir: PathBuf, seed: u64) -> Self {
         let w = Rc::new(RefCell::new(World::new()));
         let sound = Arc::new(Sound::start(None, Path::new("/nowhere")));
-        let show = Show::new(Game::new(Box::new(Fake(w.clone()))), sound, dir.clone(), seed);
+        let mut show = Show::new(Game::new(Box::new(Fake(w.clone()))), sound, dir.clone(), seed);
+        show.in_view = crate::show::SETTLED;
         Self { w, show, set: Settings::default(), dir, t: 0.0, next_punch: 0.0, fights: true, gets_up: true, hammers: false, pace: 1.35 }
     }
 
@@ -921,7 +931,9 @@ fn every_trouble_ends_clean_and_gives_the_stake_back() {
                 assert!(settled || r.show.career.owed == 1000, "{name} at {when}: owed {}", r.show.career.owed);
                 r.w.borrow_mut().things.insert(ME, World::new().things[&ME].clone());
             }
+            // Into the dark nothing is paid: the money comes with the picture.
             r.w.borrow_mut().mission = false;
+            r.w.borrow_mut().faded = false;
             r.clean(&format!("{name} at {when}"));
             if !settled {
                 assert_eq!(r.w.borrow().cash, 5000, "{name} at {when}\n{}", r.show.log.join("\n"));
@@ -1513,6 +1525,23 @@ fn a_draw_is_no_win_and_the_last_round_pays() {
     r.until("the end", 20.0, |s| !s.fighting());
     r.until("the next bout", 120.0, |s| s.fighting());
     assert_eq!(r.w.borrow().cash, 5000 - 100);
+    // The line over the bout stays what it was, although the run is over and empty.
+    r.run(0.5);
+    let line = r.show.hud.fight.clone().unwrap().round;
+    assert!(line.starts_with("Round 6   3 of 3"), "{line}");
+    r.show.end_run_with(17, End::Win(Side::B, How::Knockout));
+    r.run(1.0);
+    assert_eq!(r.show.hud.fight.clone().unwrap().round, line);
+
+    // A draw at the very start, and then nobody to fight: the entry goes back, once.
+    let mut r = into("first");
+    r.show.end_run_with(0, End::Draw);
+    r.until("the end", 20.0, |s| !s.fighting());
+    r.until("the next bout", 120.0, |s| s.fighting());
+    assert_eq!(r.w.borrow().cash, 5000 - 100);
+    r.show.end_run_with(0, End::NoContest("a fighter is gone"));
+    r.run(6.0);
+    assert_eq!((r.w.borrow().cash, r.show.career.open_bet), (5000, 0));
 
     let mut r = into("last");
     let sum = crate::logic::career::pot(crate::logic::career::SURVIVAL_ROUNDS, false);
@@ -1988,5 +2017,44 @@ fn the_fake_notices_wrong_values() {
         let before = w.borrow().wrong.len();
         f.call(cmd, &args);
         assert!(w.borrow().wrong.len() > before, "{} was not noticed", cmd.name);
+    }
+}
+
+/// A save beside a cage is loaded: no line, no key, no cage and no money until the world has been in view for a moment.
+#[test]
+fn nothing_shows_while_the_game_loads() {
+    type Cover = fn(&mut World, bool);
+    let covers: [(&str, Cover); 6] = [
+        ("loading", |w, on| w.loading = on),
+        ("black", |w, on| w.faded = on),
+        ("dim", |w, on| w.dim = on),
+        ("switch", |w, on| w.switching = on),
+        ("scene", |w, on| w.streaming = on),
+        ("camera", |w, on| w.filmed = on),
+    ];
+    let place = &PLACES[1];
+    for (name, cover) in covers {
+        for hour in [12, 23] {
+            let mut r = Rig::new(&format!("load{name}{hour}"));
+            r.show.in_view = 0.0;
+            r.show.career.owed = 500;
+            r.w.borrow_mut().hour = hour;
+            r.w.borrow_mut().me().at = [place.at[0] + 12.0 * place.door.cos(), place.at[1] + 12.0 * place.door.sin(), place.at[2] + 1.0];
+            cover(&mut r.w.borrow_mut(), true);
+            let quiet = |r: &mut Rig, seconds: f32| {
+                for _ in 0..(seconds / DT) as u32 {
+                    r.step(&[]);
+                    let h = &r.show.hud;
+                    assert!(h.prompt.is_none() && h.note.is_none() && h.banner.is_none() && h.speech.is_none() && h.menu.is_none() && h.wants == Wants::Nothing, "{name} {hour}: {h:?}");
+                    assert!(!r.show.busy() && r.w.borrow().captions.is_empty() && r.w.borrow().cash == 5000, "{name} {hour}");
+                }
+            };
+            quiet(&mut r, 12.0);
+            cover(&mut r.w.borrow_mut(), false);
+            quiet(&mut r, crate::show::SETTLED - 0.2);
+            r.run(4.0);
+            assert_eq!(r.w.borrow().cash, 5500, "{name} {hour}");
+            assert!(if hour == 12 { r.show.hud.prompt.is_some() } else { r.show.busy() }, "{name} {hour}: {:?}", r.show.hud);
+        }
     }
 }
