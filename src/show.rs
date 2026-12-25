@@ -1,6 +1,8 @@
 //! The evening: where the cage is, the menu, who fights, the money. Every way out goes through `finish`.
 use std::collections::VecDeque;
 use crate::game::Game;
+use crate::lang::{subtitle, t};
+use crate::tr;
 use crate::logic::bout::{Bout, End, Event, How, Look, PLAYER_HP, Phase, Rules, Side, Weight};
 use crate::logic::career::{self, Career, Loaded, PER_ROUND, Progress, STAKES, SURVIVAL_ROUNDS, TIERS, fee, pot, survivor};
 use crate::logic::ring::{Ring, V3, candidates, flat, spread};
@@ -214,7 +216,7 @@ impl Run {
     }
 
     fn name(&self) -> &'static str {
-        if self.hard { "Survival Hardcore" } else { "Survival" }
+        if self.hard { t("Survival Hardcore") } else { t("Survival") }
     }
 }
 
@@ -366,10 +368,10 @@ impl Show {
                     self.talk.lasts(seconds);
                 }
                 if self.set.subtitles && line.spoken() {
-                    self.caption = self.game.subtitle(&format!("{}: {}", line.who, line.text), 6.0);
+                    self.caption = self.game.subtitle(&format!("{}: {}", line.who, subtitle(&line)), 6.0);
                     // The game would not show it: the mod's own line does.
                     if self.caption.is_none() {
-                        self.hud.speech = Some((line.who, line.text, line.fighter.is_some()));
+                        self.hud.speech = Some((line.who.clone(), subtitle(&line).to_owned(), line.fighter.is_some()));
                     }
                 }
             }
@@ -559,18 +561,18 @@ impl Show {
         }
         let Some(before) = self.game.cash() else {
             self.log.push(format!("stake {stake}: the wallet cannot be read"));
-            self.note("Your wallet is out of reach right now.", 4.0);
+            self.note(t("Your wallet is out of reach right now."), 4.0);
             return false;
         };
         if before < stake {
             self.log.push(format!("stake {stake}: only {before} in the wallet"));
-            self.note(format!("Not enough cash. You carry ${before}."), 4.0);
+            self.note(tr!("Not enough cash. You carry ${1}.", before), 4.0);
             return false;
         }
         let after = self.game.move_cash(-stake).or_else(|| self.game.cash());
         if after.is_none_or(|a| a > before - stake) {
             self.log.push(format!("stake {stake} was not taken ({before} -> {after:?})"));
-            self.note("The bookie would not take your bet.", 4.0);
+            self.note(t("The bookie would not take your bet."), 4.0);
             return false;
         }
         self.career.open_bet = stake;
@@ -673,7 +675,7 @@ impl Show {
     fn standing(&mut self, dt: f32, input: &Input) {
         self.stage.hold(&mut self.game, dt);
         if self.caged && self.stage.bare_hands(&mut self.game, dt) {
-            self.note("Bare hands only.", 2.0);
+            self.note(t("Bare hands only."), 2.0);
         }
         let lost = self.stage.work(&mut self.game, dt);
         if self.side {
@@ -731,7 +733,7 @@ impl Show {
                 self.no_strangers(8.0);
                 self.ringside = None;
                 (self.hud.menu, self.hud.wants) = (None, Wants::Nothing);
-                self.note(if bet { "Cops. The fight is off, your money goes back." } else { "Cops. The fight is off until you lose them." }, 6.0);
+                self.note(if bet { t("Cops. The fight is off, your money goes back.") } else { t("Cops. The fight is off until you lose them.") }, 6.0);
             }
             self.side_wait = self.side_wait.max(8.0);
         }
@@ -747,12 +749,12 @@ impl Show {
         if !self.open_now() {
             self.finish("closing time");
             if away < 40.0 {
-                self.banner("Closing time", "Back at 22:00.", 5.0);
+                self.banner(t("Closing time"), t("Back at 22:00."), 5.0);
             }
             return;
         }
         if away < 40.0 && !std::mem::replace(&mut self.hinted, true) {
-            self.note("Want to fight or bet? Talk to Crane.", 6.0);
+            self.note(t("Want to fight or bet? Talk to Crane."), 6.0);
         }
         if away > ring.inner + 6.5 || (ring.centre[2] - at[2]).abs() > 4.0 {
             return;
@@ -771,12 +773,12 @@ impl Show {
         let open = self.bets_on().map(|two| two.map(|i| fighters()[i].name.as_str()));
         if !near {
             if let Some([a, b]) = open {
-                self.hud.prompt = Some((format!("{a}  vs  {b}"), "Bets are open. Crane takes them.".into()));
+                self.hud.prompt = Some((format!("{a}  vs  {b}"), t("Bets are open. Crane takes them.").into()));
             }
             return;
         }
         if open.is_none() && !self.running() {
-            self.hud.prompt = Some(("Crane".into(), "Talk".into()));
+            self.hud.prompt = Some(("Crane".into(), t("Talk").into()));
             self.hud.wants = Wants::Use;
             if use_it {
                 self.step_up();
@@ -784,7 +786,7 @@ impl Show {
             return;
         }
         let bets = open.is_some();
-        self.hud.prompt = Some((self.on_offer(), if bets { "Bet" } else { "Skip fight" }.into()));
+        self.hud.prompt = Some((self.on_offer(), if bets { t("Bet") } else { t("Skip fight") }.into()));
         self.hud.wants = Wants::Both;
         if own {
             self.fight_instead();
@@ -798,7 +800,7 @@ impl Show {
     /// The line over Crane's two buttons: who boxes, or where the player's money is.
     pub fn on_offer(&self) -> String {
         match &self.card {
-            Some(Card::Opener { a, b, on, stake }) if *stake > 0 => format!("${stake} on {}", fighters()[if *on == Side::A { *a } else { *b }].name),
+            Some(Card::Opener { a, b, on, stake }) if *stake > 0 => tr!("${1} on {2}", stake, fighters()[if *on == Side::A { *a } else { *b }].name),
             Some(Card::Opener { a, b, .. }) => format!("{}  vs  {}", fighters()[*a].name, fighters()[*b].name),
             _ => "Crane".into(),
         }
@@ -893,7 +895,7 @@ impl Show {
         self.settle(end);
         // With money on it there is a card of its own.
         if stake == 0 {
-            self.note(format!("{name} wins."), 5.0);
+            self.note(tr!("{1} wins.", name), 5.0);
         }
     }
 
@@ -948,7 +950,7 @@ impl Show {
                                     (*on, *stake) = (side, sum);
                                 }
                                 self.no_more_bets();
-                                self.note(format!("${sum} on {}. Watch the fight.", fighters()[two[side.i()]].name), 5.0);
+                                self.note(tr!("${1} on {2}. Watch the fight.", sum, fighters()[two[side.i()]].name), 5.0);
                             }
                         }
                         (Page::RingStake(_), _) => self.ask(Page::Ringside),
@@ -978,7 +980,7 @@ impl Show {
         if self.stage.inside(&mut self.game, -0.6) != Some(false) {
             self.side_wait = self.side_wait.max(1.5);
             if self.note_for <= 0.0 {
-                self.note("Step out of the cage. The next two are waiting.", 0.5);
+                self.note(t("Step out of the cage. The next two are waiting."), 0.5);
             }
             return;
         }
@@ -1052,7 +1054,7 @@ impl Show {
             self.dirty = true;
             let place = self.venue.map_or("wherever you want it", |i| PLACES[i].name);
             self.log.push(format!("evening {} at {place}, {:?}", self.career.nights, self.stage.ring));
-            self.banner(self.venue.map_or("Cage Nights", |i| PLACES[i].name), self.venue.map_or("Your ground. Our rules.", |i| PLACES[i].line), 4.0);
+            self.banner(self.venue.map_or("Cage Nights", |i| PLACES[i].name), self.venue.map_or(t("Your ground. Our rules."), |i| t(PLACES[i].line)), 4.0);
             self.talk.clear();
             self.announce("welcome");
         }
@@ -1075,16 +1077,16 @@ impl Show {
 
     fn not_now(&mut self, h: crate::game::Handle) -> Option<&'static str> {
         if self.game.dead(h) || self.game.faded() {
-            Some("Not now.")
+            Some(t("Not now."))
         } else if !self.open_now() {
             // Before anything the player could do something about: leaving the car would not open the place.
-            Some("Closed. Fights from 22:00 to 6:00.")
+            Some(t("Closed. Fights from 22:00 to 6:00."))
         } else if self.game.in_vehicle(h) {
-            Some("Get out of the vehicle first.")
+            Some(t("Get out of the vehicle first."))
         } else if self.game.wanted(h) > 0 {
-            Some("Lose the cops first.")
+            Some(t("Lose the cops first."))
         } else if self.game.on_mission() {
-            Some("Finish what you are doing first.")
+            Some(t("Finish what you are doing first."))
         } else {
             None
         }
@@ -1098,11 +1100,11 @@ impl Show {
             return;
         }
         if self.game.indoors(h) {
-            self.note("Not in here. Find some open ground.", 4.0);
+            self.note(t("Not in here. Find some open ground."), 4.0);
             return;
         }
         let Some(at) = self.game.position(h) else { return };
-        self.note("Looking for level ground...", 5.0);
+        self.note(t("Looking for level ground..."), 5.0);
         // Never on top of the player: they walk in.
         let spots = candidates(at, 30.0).into_iter().filter(|s| flat(*s, at) > 9.0).collect();
         self.search = Some(Search { spots, at: 0 });
@@ -1113,7 +1115,7 @@ impl Show {
         let Some(mut s) = self.search.take() else { return };
         for _ in 0..3 {
             let Some(spot) = s.spots.get(s.at).copied() else {
-                self.note("No level ground here. Try a few steps further.", 5.0);
+                self.note(t("No level ground here. Try a few steps further."), 5.0);
                 return;
             };
             s.at += 1;
@@ -1155,7 +1157,7 @@ impl Show {
         let door = at.map_or(0.0, |p| crate::logic::ring::angle(p[1] - centre[1], p[0] - centre[0]));
         self.venue = None;
         if !self.stage.raise(&mut self.game, centre, door, None) {
-            self.note("Not now.", 3.0);
+            self.note(t("Not now."), 3.0);
             return;
         }
         self.greeted = false;
@@ -1205,7 +1207,7 @@ impl Show {
         self.stage.lit = self.dark();
         if self.stage.bare_hands(&mut self.game, dt)
         {
-            self.note("Bare hands only.", 2.0);
+            self.note(t("Bare hands only."), 2.0);
         }
         if let Some(why) = self.broken(dt) {
             // The cage can stay when only the player is unwelcome.
@@ -1241,7 +1243,7 @@ impl Show {
             // A bout or a gauntlet that runs is finished, but nothing new starts after six.
             Mode::Menu(page) if page != Page::Next && !self.open_now() => {
                 self.finish("closing time");
-                self.banner("Closing time", "Back at 22:00.", 5.0);
+                self.banner(t("Closing time"), t("Back at 22:00."), 5.0);
             }
             Mode::Menu(page) => self.menu(page, input, dt),
             Mode::CallIn { t, swaps } => self.calling(t + dt, swaps, lost),
@@ -1382,24 +1384,24 @@ impl Show {
 
     fn items(&mut self, page: &Page) -> MenuView {
         let c = &self.career;
-        let rung = if c.champion { "Champion" } else { TIERS[c.tier.min(4) as usize] };
+        let rung = if c.champion { t("Champion") } else { t(TIERS[c.tier.min(4) as usize]) };
         let row = |a: &str, b: String| (a.to_owned(), b);
         let stakes = |pay: &dyn Fn(i64) -> String| STAKES.iter().map(|s| (
-                    if *s == 0 { "No bet".into() } else { format!("${s}") },
-                    if self.cash.is_some_and(|c| c < *s) { "not enough cash".into() } else { pay(*s) },
+                    if *s == 0 { t("No bet").into() } else { format!("${s}") },
+                    if self.cash.is_some_and(|c| c < *s) { t("not enough cash").into() } else { pay(*s) },
                 )).collect();
         let f = fighters();
         match page {
             Page::Main => MenuView {
                 title: self.venue.map_or("Cage Nights", |i| PLACES[i].name).into(),
-                sub: format!("{rung}   {}-{}-{}   streak {}", c.wins, c.losses, c.draws, c.streak),
+                sub: tr!("{1}   {2}-{3}-{4}   streak {5}", rung, c.wins, c.losses, c.draws, c.streak),
                 items: vec![
-                    row("Fight Night", format!("purse ${}", c.purse())),
-                    row("Survival", format!("{SURVIVAL_ROUNDS} rounds of three   best {}", c.survival_best)),
-                    row("Survival Hardcore", format!("no last round   best {}", c.hardcore_best)),
-                    row("Bet on a fight", "two strangers, your money".into()),
-                    row("Records", String::new()),
-                    row("Leave", String::new()),
+                    row(t("Fight Night"), tr!("purse ${1}", c.purse())),
+                    row(t("Survival"), tr!("{1} rounds of three   best {2}", SURVIVAL_ROUNDS, c.survival_best)),
+                    row(t("Survival Hardcore"), tr!("no last round   best {1}", c.hardcore_best)),
+                    row(t("Bet on a fight"), t("two strangers, your money").into()),
+                    row(t("Records"), String::new()),
+                    row(t("Leave"), String::new()),
                 ],
                 ..MenuView::default()
             },
@@ -1407,22 +1409,22 @@ impl Show {
                 let odds = self.last_foe.map_or(1.6, |w| c.odds(&f[w].id));
                 let who = self.last_foe.map_or("?", |w| f[w].name.as_str());
                 MenuView {
-                    title: format!("You vs {who}: your bet?"),
+                    title: tr!("You vs {1}: your bet?", who),
                     sub: self.last_foe.map_or(String::new(), |w| {
                         let r = c.rival(&f[w].id);
-                        let past = if r.beat_player + r.lost_to_player > 0 { format!("   you {} : {} them", r.lost_to_player, r.beat_player) } else { String::new() };
-                        format!("{}{past}", f[w].tag)
+                        let past = if r.beat_player + r.lost_to_player > 0 { tr!("   you {1} : {2} them", r.lost_to_player, r.beat_player) } else { String::new() };
+                        format!("{}{past}", t(&f[w].tag))
                     }),
-                    items: stakes(&|s| if s == 0 { "purse only".into() } else { format!("pays ${}", (s as f32 * odds) as i64) }),
+                    items: stakes(&|s| if s == 0 { t("purse only").into() } else { tr!("pays ${1}", (s as f32 * odds) as i64) }),
                     ..MenuView::default()
                 }
             }
             Page::Survival(hard) => MenuView {
-                title: if *hard { "Survival Hardcore" } else { "Survival" }.into(),
-                sub: if *hard { "Three a round, no last round, every round harder. Lose and the pot is gone." } else { "Six rounds, three opponents each. Your damage stays. Lose and the pot is gone." }.into(),
+                title: if *hard { t("Survival Hardcore") } else { t("Survival") }.into(),
+                sub: if *hard { t("Three a round, no last round, every round harder. Lose and the pot is gone.") } else { t("Six rounds, three opponents each. Your damage stays. Lose and the pot is gone.") }.into(),
                 items: vec![
-                    row("Go in", format!("${} to enter, up to ${}{}", fee(*hard), pot(if *hard { 8 } else { SURVIVAL_ROUNDS }, *hard), if *hard { " and more" } else { "" })),
-                    row("Back", String::new()),
+                    row(t("Go in"), tr!("${1} to enter, up to ${2}{3}", fee(*hard), pot(if *hard { 8 } else { SURVIVAL_ROUNDS }, *hard), if *hard { t(" and more") } else { "" })),
+                    row(t("Back"), String::new()),
                 ],
                 ..MenuView::default()
             },
@@ -1433,54 +1435,54 @@ impl Show {
                     _ => [0, 0],
                 };
                 if let Page::RingStake(on) = page {
-                    let mut items: Vec<(String, String)> = stakes(&|s| format!("pays ${}", (s as f32 * OPENER_ODDS) as i64));
+                    let mut items: Vec<(String, String)> = stakes(&|s| tr!("pays ${1}", (s as f32 * OPENER_ODDS) as i64));
                     items.remove(0);
-                    items.push(row("Back", String::new()));
-                    MenuView { title: format!("Your money on {}", f[two[on.i()]].name), sub: "How much?".into(), items, ..MenuView::default() }
+                    items.push(row(t("Back"), String::new()));
+                    MenuView { title: tr!("Your money on {1}", f[two[on.i()]].name), sub: t("How much?").into(), items, ..MenuView::default() }
                 } else {
                     MenuView {
                         title: format!("{} vs {}", f[two[0]].name, f[two[1]].name),
-                        sub: "They wait for the bell. Your money on one of them?".into(),
+                        sub: t("They wait for the bell. Your money on one of them?").into(),
                         items: vec![
-                            row(&format!("Bet on {}", f[two[0]].name), f[two[0]].tag.clone()),
-                            row(&format!("Bet on {}", f[two[1]].name), f[two[1]].tag.clone()),
-                            row(MORE, "Fight Night, Survival, Records".into()),
-                            row("Leave", String::new()),
+                            row(&tr!("Bet on {1}", f[two[0]].name), t(&f[two[0]].tag).to_owned()),
+                            row(&tr!("Bet on {1}", f[two[1]].name), t(&f[two[1]].tag).to_owned()),
+                            row(t(MORE), t("Fight Night, Survival, Records").into()),
+                            row(t("Leave"), String::new()),
                         ],
                         ..MenuView::default()
                     }
                 }
             }
             Page::Pick(a, b) => MenuView {
-                title: "Bet on a fight".into(),
-                sub: "Who wins? Your money goes on one of them.".into(),
-                items: vec![row(&f[*a].name, f[*a].tag.clone()), row(&f[*b].name, f[*b].tag.clone()), row("Back", String::new())],
+                title: t("Bet on a fight").into(),
+                sub: t("Who wins? Your money goes on one of them.").into(),
+                items: vec![row(&f[*a].name, t(&f[*a].tag).to_owned()), row(&f[*b].name, t(&f[*b].tag).to_owned()), row(t("Back"), String::new())],
                 ..MenuView::default()
             },
             Page::OpenerStake(a, b, on) => MenuView {
-                title: format!("Your money on {}", f[if *on == Side::A { *a } else { *b }].name),
-                sub: "Walk away early and whoever is ahead wins.".into(),
-                items: stakes(&|s| if s == 0 { "just watch".into() } else { format!("pays ${}", (s as f32 * OPENER_ODDS) as i64) }),
+                title: tr!("Your money on {1}", f[if *on == Side::A { *a } else { *b }].name),
+                sub: t("Walk away early and whoever is ahead wins.").into(),
+                items: stakes(&|s| if s == 0 { t("just watch").into() } else { tr!("pays ${1}", (s as f32 * OPENER_ODDS) as i64) }),
                 ..MenuView::default()
             },
             Page::Records => MenuView {
-                title: "Records".into(),
-                sub: format!("{} nights, {} by knockout, best streak {}", c.nights, c.knockouts, c.best_streak),
+                title: t("Records").into(),
+                sub: tr!("{1} nights, {2} by knockout, best streak {3}", c.nights, c.knockouts, c.best_streak),
                 items: {
-                    let mut v = vec![row("Rung", rung.into()), row("Earned", format!("${}", c.earned)), row("Title defences", c.defences.to_string())];
+                    let mut v = vec![row(t("Rung"), rung.into()), row(t("Earned"), format!("${}", c.earned)), row(t("Title defences"), c.defences.to_string())];
                     let mut known: Vec<_> = f.iter().map(|x| (x, c.rival(&x.id))).filter(|(_, r)| r.beat_player + r.lost_to_player > 0).collect();
                     known.sort_by_key(|(_, r)| std::cmp::Reverse(r.beat_player + r.lost_to_player));
-                    v.extend(known.iter().take(5).map(|(x, r)| row(&x.name, format!("you {} : {} them", r.lost_to_player, r.beat_player))));
+                    v.extend(known.iter().take(5).map(|(x, r)| row(&x.name, tr!("you {1} : {2} them", r.lost_to_player, r.beat_player))));
                     v
                 },
                 ..MenuView::default()
             },
             Page::Next => MenuView {
-                title: format!("{}: round {} cleared", self.run.name(), self.run.cleared()),
-                sub: format!("You have {} % left.", (self.run.hp / PLAYER_HP * 100.0) as u32),
+                title: tr!("{1}: round {2} cleared", self.run.name(), self.run.cleared()),
+                sub: tr!("You have {1} % left.", (self.run.hp / PLAYER_HP * 100.0) as u32),
                 items: vec![
-                    row(&format!("Round {}", self.run.cleared() + 1), format!("pot becomes ${}", pot(self.run.cleared() + 1, self.run.hard))),
-                    row("Take the money", format!("${}", pot(self.run.cleared(), self.run.hard))),
+                    row(&tr!("Round {1}", self.run.cleared() + 1), tr!("pot becomes ${1}", pot(self.run.cleared() + 1, self.run.hard))),
+                    row(t("Take the money"), format!("${}", pot(self.run.cleared(), self.run.hard))),
                 ],
                 ..MenuView::default()
             },
@@ -1595,7 +1597,7 @@ impl Show {
 
     fn cash_out(&mut self) {
         let sum = self.pay_out();
-        self.banner(format!("${sum}"), "Take it and run.", 4.0);
+        self.banner(format!("${sum}"), t("Take it and run."), 4.0);
         self.show(Page::Main);
     }
 
@@ -1703,7 +1705,7 @@ impl Show {
         } else if t > 70.0 {
             self.call_off("Nobody showed up.", true);
         } else if t > 2.0 && !self.side {
-            self.note("They are coming...", 0.5);
+            self.note(crate::lang::t("They are coming..."), 0.5);
         }
     }
 
@@ -1762,7 +1764,7 @@ impl Show {
         } else if t > 180.0 {
             self.call_off(if fights { "You did not step in." } else { "The cage was not cleared." }, !fights);
         } else if !right && (!self.side || self.away < 8.0) {
-            self.note(if fights { "Walk through the gate, into the cage." } else { "Step out of the cage and watch." }, 0.5);
+            self.note(if fights { crate::lang::t("Walk through the gate, into the cage.") } else { crate::lang::t("Step out of the cage and watch.") }, 0.5);
         }
     }
 
@@ -1782,15 +1784,15 @@ impl Show {
 
     fn purpose(&self, card: &Card) -> String {
         match card {
-            Card::Main { .. } if self.career.champion => "Title defence".into(),
-            Card::Main { .. } if self.career.tier == 4 => "For the belt".into(),
-            Card::Main { stake: 0, .. } => format!("Purse ${}", self.career.purse()),
-            Card::Main { stake, .. } => format!("Purse ${}, ${stake} on yourself", self.career.purse()),
-            Card::Opener { stake: 0, .. } => "The opener".into(),
-            Card::Opener { stake, .. } => format!("The opener, ${stake} at risk"),
+            Card::Main { .. } if self.career.champion => t("Title defence").into(),
+            Card::Main { .. } if self.career.tier == 4 => t("For the belt").into(),
+            Card::Main { stake: 0, .. } => tr!("Purse ${1}", self.career.purse()),
+            Card::Main { stake, .. } => tr!("Purse ${1}, ${2} on yourself", self.career.purse(), stake),
+            Card::Opener { stake: 0, .. } => t("The opener").into(),
+            Card::Opener { stake, .. } => tr!("The opener, ${1} at risk", stake),
             Card::Gauntlet { .. } => {
                 let (round, k) = self.run.spot();
-                format!("{}, round {round}, {} of {PER_ROUND}", self.run.name(), k + 1)
+                tr!("{1}, round {2}, {3} of {4}", self.run.name(), round, k + 1, PER_ROUND)
             }
         }
     }
@@ -1799,17 +1801,18 @@ impl Show {
         let n = self.run.beaten;
         let (round, k) = (n / PER_ROUND + 1, n % PER_ROUND + 1);
         let pot = pot(round - 1, self.run.hard);
-        if pot > 0 { format!("Round {round}   {k} of {PER_ROUND}   pot ${pot}") } else { format!("Round {round}   {k} of {PER_ROUND}") }
+        if pot > 0 { tr!("Round {1}   {2} of {3}   pot ${4}", round, k, PER_ROUND, pot) } else { tr!("Round {1}   {2} of {3}", round, k, PER_ROUND) }
     }
 
     fn names(&self, card: &Card) -> [String; 2] {
         let f: &[Fighter] = fighters();
-        card.slots().map(|w| w.map_or("You".to_owned(), |w| f[w].name.clone()))
+        card.slots().map(|w| w.map_or(t("You").to_owned(), |w| f[w].name.clone()))
     }
 
     /// `ours`: it was not the player who let it come to this.
     fn call_off(&mut self, text: &str, ours: bool) {
         self.log.push(format!("called off: {text}"));
+        let text = t(text);
         if self.side {
             self.no_strangers(30.0);
             return;
@@ -1818,19 +1821,19 @@ impl Show {
         let text = if self.career.open_bet > 0 {
             self.refund();
             self.announce("no_contest");
-            format!("{text} Your money goes back.")
+            tr!("{1} Your money goes back.", text)
         } else if under_way && self.run.cleared() > 0 {
             // The entry is spent by now, the pot of the cleared rounds is not.
-            format!("{text} Crane pays you the pot, ${}.", self.pay_out())
+            tr!("{1} Crane pays you the pot, ${2}.", text, self.pay_out())
         } else {
             self.announce("no_contest");
             if under_way && ours {
                 let fee = fee(self.run.hard);
                 self.career.earned += fee;
                 self.owe(fee);
-                format!("{text} Your money goes back.")
+                tr!("{1} Your money goes back.", text)
             } else if under_way {
-                format!("{text} The run is over.")
+                tr!("{1} The run is over.", text)
             } else {
                 text.to_owned()
             }
@@ -1950,7 +1953,7 @@ impl Show {
             Event::Bell(n) => {
                 self.fx(Fx::Bell, 0.9);
                 let rounds = self.bout.as_ref().map_or(3, |b| b.rules.rounds);
-                self.banner(format!("Round {n}"), "", 1.8);
+                self.banner(tr!("Round {1}", n), "", 1.8);
                 self.announce(if n == 1 { "fight" } else if n == rounds { "last_round" } else { "round" });
             }
             Event::RoundOver(n) => {
@@ -2034,14 +2037,14 @@ impl Show {
             Event::Foul(_, n) => {
                 self.log.push(format!("foul {n}"));
                 self.announce(["warning", "point_off", "disqualified"][n.clamp(1, 3) as usize - 1]);
-                self.note(["Not on the floor. Warning.", "Not on the floor. Points off.", "Disqualified."][n.clamp(1, 3) as usize - 1], 3.0);
+                self.note([t("Not on the floor. Warning."), t("Not on the floor. Points off."), t("Disqualified.")][n.clamp(1, 3) as usize - 1], 3.0);
             }
             Event::ComeBack(n) => {
                 if !self.came_back_said {
                     self.came_back_said = true;
                     self.announce("come_back");
                 }
-                self.note(format!("Back into the cage!  {n}"), 1.2);
+                self.note(tr!("Back into the cage!  {1}", n), 1.2);
             }
             Event::Over(end) => {
                 self.last_end = Some(end);
@@ -2134,13 +2137,13 @@ impl Show {
         }
         let winner = if let End::Win(s, _) = end { Some(s) } else { None };
         let how = match end {
-            End::Win(_, How::Knockout | How::CountedOut) => "Knockout",
-            End::Win(_, How::ThreeDowns) => "Three knockdowns",
-            End::Win(_, How::Points) => "On points",
-            End::Win(_, How::Disqualified) => "Disqualified",
-            End::Win(_, How::LeftTheRing) => "Out of the cage",
-            End::Draw => "Draw",
-            End::NoContest(_) => "No contest",
+            End::Win(_, How::Knockout | How::CountedOut) => t("Knockout"),
+            End::Win(_, How::ThreeDowns) => t("Three knockdowns"),
+            End::Win(_, How::Points) => t("On points"),
+            End::Win(_, How::Disqualified) => t("Disqualified"),
+            End::Win(_, How::LeftTheRing) => t("Out of the cage"),
+            End::Draw => t("Draw"),
+            End::NoContest(_) => t("No contest"),
         };
         let knockout = matches!(end, End::Win(_, How::Knockout | How::CountedOut | How::ThreeDowns));
         self.fx(Fx::Bell, 1.0);
@@ -2158,13 +2161,13 @@ impl Show {
         if let End::NoContest(why) = end {
             self.log.push(format!("no contest: {why}"));
             self.refund();
-            small = "Your money goes back.".into();
+            small = t("Your money goes back.").into();
             if let Card::Opener { stake: stake @ 1.., .. } = &card {
-                self.result = Some(((None, "Bet returned".into(), format!("No contest. Your ${stake} go back to you.")), RESULT));
+                self.result = Some(((None, t("Bet returned").into(), tr!("No contest. Your ${1} go back to you.", stake)), RESULT));
             }
             if matches!(card, Card::Gauntlet { .. }) && self.run.beaten > 0 {
                 next = Some(if self.run.cleared() > 0 { Page::Next } else { Page::Go });
-                small = "Again.".into();
+                small = t("Again.").into();
             }
         } else {
             match &card {
@@ -2183,7 +2186,7 @@ impl Show {
                     match winner {
                         Some(Side::A) => {
                             // The prize is there without a bet too.
-                            small = if *stake > 0 { format!("{how}   prize ${purse}, bet pays ${}", sum - purse) } else { format!("{how}   prize ${purse}") };
+                            small = if *stake > 0 { tr!("{1}   prize ${2}, bet pays ${3}", how, purse, sum - purse) } else { tr!("{1}   prize ${2}", how, purse) };
                             self.speaks(*who, Cue::Lose);
                             self.announce(if progress == Progress::Belt { "belt" } else { "paid" });
                         }
@@ -2197,10 +2200,10 @@ impl Show {
                         None => {}
                     }
                     let extra = match progress {
-                        Progress::Rung => format!("New rung: {}", TIERS[self.career.tier.min(4) as usize]),
-                        Progress::Belt => "You are the champion.".into(),
-                        Progress::Defended => format!("Defence number {}", self.career.defences),
-                        Progress::LostBelt => "The belt is gone.".into(),
+                        Progress::Rung => tr!("New rung: {1}", t(TIERS[self.career.tier.min(4) as usize])),
+                        Progress::Belt => t("You are the champion.").into(),
+                        Progress::Defended => tr!("Defence number {1}", self.career.defences),
+                        Progress::LostBelt => t("The belt is gone.").into(),
                         Progress::Same => String::new(),
                     };
                     if !extra.is_empty() {
@@ -2223,9 +2226,9 @@ impl Show {
                     if *stake > 0 {
                         let mine = &names[on.i()];
                         self.result = Some((match winner {
-                            Some(w) if w == *on => (Some(true), format!("Bet won   +${}", sum - stake), format!("{mine} wins. Crane pays you ${sum}.")),
-                            Some(w) => (Some(false), format!("Bet lost   -${stake}"), format!("{} wins. Your money was on {mine}.", names[w.i()])),
-                            None => (None, "Bet returned".into(), format!("A draw. Your ${stake} go back to you.")),
+                            Some(w) if w == *on => (Some(true), tr!("Bet won   +${1}", sum - stake), tr!("{1} wins. Crane pays you ${2}.", mine, sum)),
+                            Some(w) => (Some(false), tr!("Bet lost   -${1}", stake), tr!("{1} wins. Your money was on {2}.", names[w.i()], mine)),
+                            None => (None, t("Bet returned").into(), tr!("A draw. Your ${1} go back to you.", stake)),
                         }, RESULT));
                     }
                     self.log.push(format!("opener settled: {winner:?}, bet {stake} on {on:?}, {sum} paid"));
@@ -2238,13 +2241,13 @@ impl Show {
                     if winner == Some(Side::B) {
                         self.speaks(*who, Cue::Win);
                         self.log.push(format!("{} lost after {}", self.run.name(), self.run.beaten));
-                        small = format!("{how}   the pot is gone");
+                        small = tr!("{1}   the pot is gone", how);
                         self.run = Run::default();
                     } else if winner.is_none() {
                         // Nobody was beaten: the same place in the round again, against somebody else, as hurt as before.
                         self.run.hp = self.bout.as_ref().map_or(self.run.hp, |b| b.c[0].hp).clamp(10.0, PLAYER_HP);
                         self.log.push(format!("{}: a draw, still {} beaten", self.run.name(), self.run.beaten));
-                        small = "Nobody wins. Once more.".into();
+                        small = t("Nobody wins. Once more.").into();
                         next = Some(Page::Go);
                     } else {
                         self.speaks(*who, Cue::Lose);
@@ -2259,7 +2262,7 @@ impl Show {
                         if !self.run.hard && self.run.cleared() >= SURVIVAL_ROUNDS {
                             let sum = self.pay_out();
                             all_done = true;
-                            small = format!("${sum}. Take it and run.");
+                            small = tr!("${1}. Take it and run.", sum);
                             next = Some(Page::Main);
                         }
                     }
@@ -2267,10 +2270,10 @@ impl Show {
             }
         }
         let title = match winner {
-            _ if all_done => "Survival complete".to_owned(),
-            Some(Side::A) if card.with_player() => "You win".to_owned(),
-            Some(Side::B) if card.with_player() => "You lose".to_owned(),
-            Some(w) => format!("{} wins", names[w.i()]),
+            _ if all_done => t("Survival complete").to_owned(),
+            Some(Side::A) if card.with_player() => t("You win").to_owned(),
+            Some(Side::B) if card.with_player() => t("You lose").to_owned(),
+            Some(w) => tr!("{1} wins", names[w.i()]),
             None => how.to_owned(),
         };
         self.stage.cheer(&mut self.game, true);
@@ -2302,7 +2305,7 @@ impl Show {
                 hp: [0, 1].map(|i| (b.c[i].hp / b.c[i].max).clamp(0.0, 1.0)),
                 tank: [0, 1].map(|i| (b.c[i].tank / 100.0).clamp(0.0, 1.0)),
                 downs: [b.c[0].downs, b.c[1].downs],
-                round: if b.rules.rounds == 1 { shown.unwrap_or_else(|| self.run_label()) } else { format!("Round {} of {}", b.round, b.rules.rounds) },
+                round: if b.rules.rounds == 1 { shown.unwrap_or_else(|| self.run_label()) } else { tr!("Round {1} of {2}", b.round, b.rules.rounds) },
                 clock: if let Phase::Break(t) = b.phase { t } else { b.clock.max(0.0) },
                 player: card.with_player(),
             }),
@@ -2314,7 +2317,7 @@ impl Show {
                 if down == Side::A && player {
                     wants = Wants::Use;
                     let n = self.hud.count.as_ref().map_or(0, |c| c.1);
-                    self.hud.count = Some(("You".into(), n, Some(will)));
+                    self.hud.count = Some((t("You").into(), n, Some(will)));
                 }
             }
             _ => self.hud.count = None,
@@ -2326,7 +2329,7 @@ impl Show {
         if !self.side {
             if self.crane_near && self.running() {
                 wants = Wants::Both;
-                self.hud.prompt = Some((self.on_offer(), "Skip fight".into()));
+                self.hud.prompt = Some((self.on_offer(), t("Skip fight").into()));
             }
             self.hud.wants = wants;
         }

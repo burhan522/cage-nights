@@ -21,6 +21,8 @@ Illegal cage fights after dark, for GTA VI under [PengVIn](https://pengvin.org).
 
 The mod keeps the score itself, so it also works with god mode. A bout that breaks off for any reason gives your stake back.
 
+**Languages.** English, Deutsch, Français, Español and Português (Brasil), under *Language* in the mod's settings. The voices are English in all of them, the subtitles follow your choice.
+
 **Install.** Take the zip from the releases page and put the folder `cage-nights` into PengVIn's mods folder, or install it from the mod browser. VISE has to be on. Only for title build 1.0.2.1.
 
 **Build.** `./build.sh`. The voices come with the release zip and not with the source; without them there are subtitles.

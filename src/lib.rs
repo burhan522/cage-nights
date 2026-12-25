@@ -5,6 +5,7 @@
 pub mod commands;
 pub mod game;
 pub mod hud;
+pub mod lang;
 pub mod logic;
 pub mod maker;
 mod tuner;
@@ -143,6 +144,7 @@ unsafe impl Send for Evening {}
 
 #[derive(Clone, Copy, Default)]
 struct Ids {
+    language: Option<ConfigId>,
     any_hour: Option<ConfigId>,
     voices: Option<ConfigId>,
     subtitles: Option<ConfigId>,
@@ -171,6 +173,11 @@ struct Shared {
     data: PathBuf,
 }
 
+/// In the chosen language, for what PengVIn draws itself.
+fn own(text: &str) -> String {
+    hud::bare(lang::t(text))
+}
+
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -185,6 +192,9 @@ impl Shared {
 
     fn settings(&self) -> Settings {
         let ids = *lock(&self.ids);
+        if let Some(i) = ids.language {
+            lang::set(self.config.get_choice(i) as usize);
+        }
         let d = Settings::default();
         let on = |id: Option<ConfigId>, or: bool| id.map_or(or, |i| self.config.get_bool(i));
         let level = |id: Option<ConfigId>, or: f32| id.map_or(or, |i| (self.config.get_int(i) as f32 / 100.0).clamp(0.0, 1.0));
@@ -219,7 +229,7 @@ impl Shared {
             self.host.log(LogLevel::Error, "an error in the evening, everything is taken down and the mod stops");
             let _ = catch_unwind(AssertUnwindSafe(|| show.0.close()));
             show.0.hud = Hud::default();
-            self.host.toast("Cage Nights stopped. Your money goes back, see its log.", 6000);
+            self.host.toast(&own("Cage Nights stopped. Your money goes back, see its log."), 6000);
         }
         if show.0.boxing() {
             record::keep_clean();
@@ -381,17 +391,23 @@ impl NativeMod for CageNights {
     fn register(&self, host: Host) -> Result<(), String> {
         let c = host.config();
         let level = |key, label, text, or| c.register_int(key, label, text, or, 0, 100, 5, None, 0);
+        // Asked first: the settings themselves are in this language from the next start on.
+        let language = c.register_choice("language", "Language", "Menus and subtitles. The voices stay English. These settings follow at the next start.", &lang::NAMES.map(hud::bare).each_ref().map(String::as_str), 0, None, 0);
+        if let Some(i) = language {
+            lang::set(c.get_choice(i) as usize);
+        }
         *lock(&self.shared.ids) = Ids {
-            punch: c.register_choice("punch", "How hard they hit", "Damage of your opponents.", &["Soft", "Honest", "Brutal"], 1, None, 0),
-            any_hour: c.register_bool("any_hour", "Open at any hour", "Off: fights from 22:00 to 6:00. The pins are always on the map.", false, None, 0),
-            voices: c.register_bool("fighter_talk", "Fighters talk", "Trash talk during the bout.", true, None, 0),
-            subtitles: c.register_bool("subtitles", "Subtitles", "Shows what is said.", true, None, 0),
-            voice: level("volume_voices", "Voices", "Volume of fighters and announcer.", 100),
-            crowd: level("volume_crowd", "Crowd", "Volume of the crowd.", 60),
-            blows: level("volume_blows", "Bell", "Volume of the bell. Punches are the game's own.", 90),
+            language,
+            punch: c.register_choice("punch", &own("How hard they hit"), &own("Damage of your opponents."), &[&own("Soft"), &own("Honest"), &own("Brutal")], 1, None, 0),
+            any_hour: c.register_bool("any_hour", &own("Open at any hour"), &own("Off: fights from 22:00 to 6:00. The pins are always on the map."), false, None, 0),
+            voices: c.register_bool("fighter_talk", &own("Fighters talk"), &own("Trash talk during the bout."), true, None, 0),
+            subtitles: c.register_bool("subtitles", &own("Subtitles"), &own("Shows what is said."), true, None, 0),
+            voice: level("volume_voices", &own("Voices"), &own("Volume of fighters and announcer."), 100),
+            crowd: level("volume_crowd", &own("Crowd"), &own("Volume of the crowd."), 60),
+            blows: level("volume_blows", &own("Bell"), &own("Volume of the bell. Punches are the game's own."), 90),
         };
-        c.register_button("bring", "Bring the cage here", "Puts the cage up where you stand, during opening hours.", bring, 0);
-        c.register_button("stop", "End the evening", "Takes everything down and gives an open bet back.", stop, 0);
+        c.register_button("bring", &own("Bring the cage here"), &own("Puts the cage up where you stand, during opening hours."), bring, 0);
+        c.register_button("stop", &own("End the evening"), &own("Takes everything down and gives an open bet back."), stop, 0);
         let watched = record::watch(host);
         self.shared.log(if watched { "criminal profile: watched, fights stay out of it" } else { "criminal profile: not reachable, punches count against you" });
         self.bridge.register_bridge();
@@ -409,7 +425,7 @@ impl NativeMod for CageNights {
         *waited += dt;
         if before < 45.0 && *waited >= 45.0 {
             self.shared.host.log(LogLevel::Error, "no script tick from VISE after 45 s");
-            self.shared.host.toast("Cage Nights needs VISE and got no answer from it.", 8000);
+            self.shared.host.toast(&own("Cage Nights needs VISE and got no answer from it."), 8000);
         }
     }
 

@@ -1,6 +1,9 @@
 //! Draws the picture handed over by the evening. Turquoise is the player, yellow the opponent.
+use crate::lang::t;
 use crate::show::{Buttons, Hud};
+use crate::tr;
 use pengvin_mod::overlay::Overlay;
+use std::borrow::Cow;
 
 const YOU: [f32; 4] = [0.22, 0.86, 0.80, 1.0];
 const FOE: [f32; 4] = [1.0, 0.80, 0.20, 1.0];
@@ -31,6 +34,151 @@ enum Does {
     Choose,
 }
 
+/// PengVIn's typeface has no accents: the plain letter, and what has to be drawn on it.
+fn letter(c: char) -> (&'static str, Option<Mark>) {
+    use Mark::*;
+    let at = |list: &str| list.chars().position(|x| x == c);
+    let table: [(&str, &[&'static str], Mark); 7] = [
+        ("äëïöüÿÄËÏÖÜŸ", &["a", "e", "i", "o", "u", "y", "A", "E", "I", "O", "U", "Y"], Dots),
+        ("áéíóúýÁÉÍÓÚÝ", &["a", "e", "i", "o", "u", "y", "A", "E", "I", "O", "U", "Y"], Acute),
+        ("àèìòùÀÈÌÒÙ", &["a", "e", "i", "o", "u", "A", "E", "I", "O", "U"], Grave),
+        ("âêîôûÂÊÎÔÛ", &["a", "e", "i", "o", "u", "A", "E", "I", "O", "U"], Roof),
+        ("ãõñÃÕÑ", &["a", "o", "n", "A", "O", "N"], Tilde),
+        ("çÇ", &["c", "C"], Cedilla),
+        ("åÅ", &["a", "A"], Ring),
+    ];
+    for (list, plain, mark) in table {
+        if let Some(i) = at(list) {
+            return (plain[i], Some(mark));
+        }
+    }
+    let plain = match c {
+        'ß' => "ss",
+        'œ' => "oe",
+        'Œ' => "OE",
+        'æ' => "ae",
+        'Æ' => "AE",
+        'ø' => "o",
+        'Ø' => "O",
+        '¿' => return ("?", Some(TurnedOver)),
+        '¡' => return ("!", Some(TurnedOver)),
+        '’' => "'",
+        '«' | '»' => "\"",
+        'º' => "o",
+        'ª' => "a",
+        _ => "?",
+    };
+    (plain, None)
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Mark {
+    Dots,
+    Acute,
+    Grave,
+    Roof,
+    Tilde,
+    Cedilla,
+    Ring,
+    /// The opening marks of Spanish are left out.
+    TurnedOver,
+}
+
+/// What the typeface has besides ASCII.
+fn drawn(c: char) -> bool {
+    c.is_ascii() || "°µ·×–".contains(c)
+}
+
+/// The text in the typeface's letters, and the marks with the bytes they stand at.
+fn plain(text: &str) -> (Cow<'_, str>, Vec<(usize, usize, Mark, bool)>) {
+    if text.chars().all(drawn) {
+        return (text.into(), Vec::new());
+    }
+    let (mut out, mut marks) = (String::with_capacity(text.len()), Vec::new());
+    for c in text.chars() {
+        if drawn(c) {
+            out.push(c);
+            continue;
+        }
+        match letter(c) {
+            (_, Some(Mark::TurnedOver)) => {}
+            (l, mark) => {
+                let from = out.len();
+                out.push_str(l);
+                marks.extend(mark.map(|m| (from, out.len(), m, c.is_uppercase())));
+            }
+        }
+    }
+    (out.into(), marks)
+}
+
+/// For PengVIn's own settings page and messages, which draw the text themselves: without accents, German spelt out.
+pub fn bare(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            'ä' => out.push_str("ae"),
+            'ö' => out.push_str("oe"),
+            'ü' => out.push_str("ue"),
+            'Ä' => out.push_str("Ae"),
+            'Ö' => out.push_str("Oe"),
+            'Ü' => out.push_str("Ue"),
+            _ => out.push_str(&plain(c.encode_utf8(&mut [0; 4])).0),
+        }
+    }
+    out
+}
+
+fn measure(s: &Overlay, text: &str, scale: f32) -> (f32, f32) {
+    s.measure(&plain(text).0, scale)
+}
+
+/// `Overlay::text` with accents.
+fn write(s: &Overlay, x: f32, y: f32, text: &str, scale: f32, color: [f32; 4], align: i32) {
+    let (text, marks) = plain(text);
+    s.text(x, y, &text, scale, color, align);
+    if marks.is_empty() {
+        return;
+    }
+    let (wide, h) = s.measure(&text, scale);
+    let left = x - wide * [0.0, 0.5, 1.0][align.clamp(0, 2) as usize];
+    // Read from the typeface: capitals start 4 % of the height below the top, small letters 22 %, the line is at 78 %.
+    let pen = (h * 0.075).max(1.0);
+    for (from, to, mark, capital) in marks {
+        // A letter ends where the next one starts: the width up to it.
+        let at = |i: usize| if i == 0 { 0.0 } else { s.measure(&text[..i], scale).0 };
+        let (a, b) = (left + at(from), left + at(to));
+        let (cx, half) = ((a + b) / 2.0, h * 0.11);
+        let i = &text[from..to] == "i";
+        let cy = y + h * if capital { -0.06 } else if i { 0.0 } else { 0.115 };
+        let line = |x1: f32, y1: f32, x2: f32, y2: f32| s.line(x1, y1, x2, y2, color, pen);
+        match mark {
+            Mark::Dots => {
+                s.circle(cx - half * 0.95, cy, pen * 0.7, color, 0.0);
+                s.circle(cx + half * 0.95, cy, pen * 0.7, color, 0.0);
+            }
+            Mark::Acute => line(cx - half * 0.45, cy + half * 0.5, cx + half * 0.65, cy - half * 0.6),
+            Mark::Grave => line(cx + half * 0.45, cy + half * 0.5, cx - half * 0.65, cy - half * 0.6),
+            Mark::Roof => {
+                line(cx - half, cy + half * 0.5, cx, cy - half * 0.5);
+                line(cx, cy - half * 0.5, cx + half, cy + half * 0.5);
+            }
+            Mark::Tilde => {
+                line(cx - half * 1.1, cy + half * 0.3, cx - half * 0.4, cy - half * 0.25);
+                line(cx - half * 0.4, cy - half * 0.25, cx + half * 0.4, cy + half * 0.25);
+                line(cx + half * 0.4, cy + half * 0.25, cx + half * 1.1, cy - half * 0.3);
+            }
+            Mark::Cedilla => {
+                let foot = y + h * 0.80;
+                line(cx, foot, cx + half * 0.45, foot + half * 0.7);
+                line(cx + half * 0.45, foot + half * 0.7, cx - half * 0.35, foot + half * 1.1);
+            }
+            Mark::Ring => s.circle(cx, cy, half * 0.6, color, pen * 0.7),
+            Mark::TurnedOver => {}
+        }
+    }
+}
+
 struct Pen<'a> {
     s: &'a Overlay,
     /// One percent of the height.
@@ -42,13 +190,13 @@ struct Pen<'a> {
 impl Pen<'_> {
     fn text(&self, x: f32, y: f32, text: &str, size: f32, color: [f32; 4], align: i32) {
         let d = (self.u * 0.12).max(1.0);
-        self.s.text(x + d, y + d, text, self.t * size, [0.0, 0.0, 0.0, color[3] * 0.8], align);
-        self.s.text(x, y, text, self.t * size, color, align);
+        write(self.s, x + d, y + d, text, self.t * size, [0.0, 0.0, 0.0, color[3] * 0.8], align);
+        write(self.s, x, y, text, self.t * size, color, align);
     }
 
     /// Text that gets smaller until it fits.
     fn fit(&self, x: f32, y: f32, text: &str, size: f32, wide: f32, color: [f32; 4], align: i32) {
-        let (w, _) = self.s.measure(text, self.t * size);
+        let (w, _) = measure(self.s, text, self.t * size);
         let size = if w > wide && w > 0.0 { size * wide / w } else { size };
         self.text(x, y, text, size, color, align);
     }
@@ -65,7 +213,7 @@ impl Pen<'_> {
                 Does::Choose => "",
             };
             let size = h / self.u * 0.62;
-            let w = (s.measure(name, self.t * size).0 + h * 0.6).max(h);
+            let w = (measure(s, name, self.t * size).0 + h * 0.6).max(h);
             // A key: light top, darker edge below.
             s.rect(x, y + h * 0.08, w, h, [0.55, 0.55, 0.55, 1.0], h * 0.2);
             s.rect(x, y, w, h * 0.96, WHITE, h * 0.2);
@@ -122,7 +270,7 @@ impl Pen<'_> {
     /// The box at the bottom: a small line above, a big one below, and the button that does it.
     fn card(&self, title: &str, text: &str, button: Option<Buttons>, color: [f32; 4]) {
         let (s, u) = (self.s, self.u);
-        let words = s.measure(title, self.t * 1.7).0.max(s.measure(text, self.t * 2.5).0).min(s.width * 0.5);
+        let words = measure(s, title, self.t * 1.7).0.max(measure(s, text, self.t * 2.5).0).min(s.width * 0.5);
         let key = if button.is_some() { u * 5.0 + u * 1.8 } else { 0.0 };
         let (w, h) = (words + key + u * 4.4, u * 8.0);
         let (x, y) = (s.width / 2.0 - w / 2.0, s.height * 0.79);
@@ -138,10 +286,10 @@ impl Pen<'_> {
     /// The same box with two buttons: left to fight yourself, right for what `text` says.
     fn choice(&self, title: &str, text: &str, pad: Buttons, color: [f32; 4]) {
         let (s, u) = (self.s, self.u);
-        let own = "Fight yourself";
-        let (left, right) = (s.measure(own, self.t * 2.5).0, s.measure(text, self.t * 2.5).0);
+        let own = t(crate::show::MORE);
+        let (left, right) = (measure(s, own, self.t * 2.5).0, measure(s, text, self.t * 2.5).0);
         let (key, gap, side) = (u * 5.0, u * 1.4, u * 2.2);
-        let w = (side * 2.0 + (key + gap) * 2.0 + left + right + u * 4.0).max(s.measure(title, self.t * 1.7).0 + side * 2.0);
+        let w = (side * 2.0 + (key + gap) * 2.0 + left + right + u * 4.0).max(measure(s, title, self.t * 1.7).0 + side * 2.0);
         let (x, y, h) = (s.width / 2.0 - w / 2.0, s.height * 0.77, u * 10.6);
         s.rect(x, y, w, h, PANEL, u * 1.0);
         s.rect(x + u * 1.0, y + h - u * 0.35, w - u * 2.0, u * 0.35, color, u * 0.17);
@@ -205,15 +353,15 @@ pub fn draw(s: &Overlay, hud: &Hud) {
         }
         match up {
             Some(part) => {
-                let words = "Get up!  Press fast!";
-                let w = s.measure(words, p.t * 3.0).0 + u * 6.0;
+                let words = t("Get up!  Press fast!");
+                let w = measure(s, words, p.t * 3.0).0 + u * 6.0;
                 // Beats like a pulse, so nobody holds it down and waits.
                 let beat = if (*part * 40.0) as i32 % 2 == 0 { 0.0 } else { u * 0.35 };
                 p.button(Does::Use, hud.pad, mid - w / 2.0 - beat, y + u * 12.6 - beat, u * 4.4 + beat * 2.0);
                 p.text(mid - w / 2.0 + u * 6.0, y + u * 13.0, words, 3.0, YOU, 0);
                 p.bar(mid - u * 16.0, y + u * 17.5, u * 32.0, u * 1.2, *part, YOU, false);
             }
-            None => p.text(mid, y + u * 13.0, &format!("{who} is down"), 2.0, FOE, 1),
+            None => p.text(mid, y + u * 13.0, &tr!("{1} is down", who), 2.0, FOE, 1),
         }
     }
     if let Some((big, small)) = &hud.banner {
@@ -227,7 +375,7 @@ pub fn draw(s: &Overlay, hud: &Hud) {
             Some(false) => LOST,
             None => WHITE,
         };
-        let w = (s.measure(big, p.t * 3.6).0.max(s.measure(small, p.t * 1.9).0) + u * 6.0).min(s.width * 0.6);
+        let w = (measure(s, big, p.t * 3.6).0.max(measure(s, small, p.t * 1.9).0) + u * 6.0).min(s.width * 0.6);
         let (x, y, h) = (mid - w / 2.0, u * 30.0, u * 10.4);
         s.rect(x, y, w, h, PANEL, u * 1.0);
         s.rect(x + u * 1.0, y, w - u * 2.0, u * 0.35, color, u * 0.17);
@@ -254,7 +402,7 @@ pub fn draw(s: &Overlay, hud: &Hud) {
                 s.rect(x + u * 1.6, ry - u * 0.5, u * 0.45, row - u * 0.3, YOU, u * 0.2);
             }
             p.fit(x + u * 3.2, ry + u * 0.2, name, 2.1, w * 0.52, if on { YOU } else { WHITE }, 0);
-            p.fit(x + w - u * 3.0, ry + u * 0.4, value, 1.7, w * 0.38, if value.starts_with("not enough") { RED } else { GREY }, 2);
+            p.fit(x + w - u * 3.0, ry + u * 0.4, value, 1.7, w * 0.38, if value == t("not enough cash") { RED } else { GREY }, 2);
         }
         let fy = y + h - u * 4.0;
         if let Some(why) = &hud.note {
@@ -262,10 +410,10 @@ pub fn draw(s: &Overlay, hud: &Hud) {
             p.fit(x + u * 3.0, fy + u * 0.4, why, 2.1, w - u * 6.0, RED, 0);
         } else {
             let mut at = x + u * 3.0;
-            for (does, word) in [(Does::Choose, "Choose"), (Does::Take, "Select"), (Does::Back, "Back")] {
+            for (does, word) in [(Does::Choose, t("Choose")), (Does::Take, t("Select")), (Does::Back, t("Back"))] {
                 at += p.button(does, hud.pad, at, fy, u * 2.9) + u * 0.9;
                 p.text(at, fy + u * 0.4, word, 1.8, WHITE, 0);
-                at += s.measure(word, p.t * 1.8).0 + u * 2.6;
+                at += measure(s, word, p.t * 1.8).0 + u * 2.6;
             }
         }
     }
@@ -273,7 +421,7 @@ pub fn draw(s: &Overlay, hud: &Hud) {
     for (name, [px, py], far, second) in &hud.tags {
         let k = (1.2 - far / 40.0).clamp(0.6, 1.0);
         let (x, y) = (px * s.width, (py * s.height).max(u * 11.0));
-        let w = s.measure(name, p.t * 1.9 * k).0 + u * 1.6 * k;
+        let w = measure(s, name, p.t * 1.9 * k).0 + u * 1.6 * k;
         let (top, h) = (y - u * 3.4 * k, u * 3.0 * k);
         s.rect(x - w / 2.0, top, w, h, PANEL, u * 0.5 * k);
         s.rect(x - w / 2.0 + u * 0.5 * k, top + h - u * 0.25 * k, w - u * k, u * 0.25 * k, if *second { FOE } else { WHITE }, 0.0);
@@ -283,7 +431,7 @@ pub fn draw(s: &Overlay, hud: &Hud) {
         // Smaller from afar, but never too small to be found.
         let k = (1.25 - far / 45.0).clamp(0.6, 1.0);
         let (x, y) = (px * s.width, (py * s.height).max(u * 9.0));
-        let w = s.measure("CRANE", p.t * 2.2 * k).0 + u * 2.4 * k;
+        let w = measure(s, "CRANE", p.t * 2.2 * k).0 + u * 2.4 * k;
         let (top, h) = (y - u * 5.6 * k, u * 3.6 * k);
         s.rect(x - w / 2.0, top, w, h, PANEL, u * 0.6 * k);
         s.rect(x - w / 2.0 + u * 0.6 * k, top + h - u * 0.3 * k, w - u * 1.2 * k, u * 0.3 * k, CRANE, 0.0);
@@ -360,6 +508,30 @@ mod tests {
     }
 
     #[test]
+    fn accents_are_drawn_by_hand() {
+        assert_eq!(plain("Back  20°").0, "Back  20°");
+        assert_eq!(bare("Käfig für Größe, Español"), "Kaefig fuer Groesse, Espanol");
+        let (text, marks) = plain("Ü¿ß");
+        assert_eq!((&*text, marks), ("Uss", vec![(0, 1, Mark::Dots, true)]));
+        for c in "äöüßÄÖÜàâæçèéêëîïôœùûüÿÀÂÆÇÈÉÊËÎÏÔŒÙÛŸáéíóúñÁÉÍÓÚÑ¿¡ãõâêôçÃÕ’«»ºª".chars() {
+            assert_ne!(letter(c).0, "", "{c}");
+            assert!(letter(c).0 != "?" || c == '¿', "{c}");
+            assert!(plain(&c.to_string()).0.chars().all(drawn));
+        }
+        let mut out = String::new();
+        write(&paper(2560.0, 1440.0, &mut out), 10.0, 10.0, "Käfig für çà et là, señor", 3.0, WHITE, 0);
+        assert_eq!((out.matches("<circle").count(), out.matches("<text").count()), (4, 1));
+        if let Some(dir) = std::env::var_os("CAGE_PICTURES") {
+            let mut out = String::new();
+            let o = paper(1400.0, 520.0, &mut out);
+            for (i, line) in ["Käfig, Gürtel, Über, Höhe, Größe, ÄÖÜ", "Ça coûte où? Très français, à côté, naïf", "¿Quién peleará mañana? ¡Sí, cinturón!", "Você não está só, posição, avô, às"].iter().enumerate() {
+                write(&o, 20.0, 20.0 + 120.0 * i as f32, line, 4.0, BLACK, 0);
+            }
+            std::fs::write(std::path::Path::new(&dir).join("accents.svg"), format!("<svg xmlns='http://www.w3.org/2000/svg' width='1400' height='520'><rect width='100%' height='100%' fill='#ddd'/>{out}</svg>")).unwrap();
+        }
+    }
+
+    #[test]
     fn the_screen_can_be_drawn() {
         let fight = Hud {
             fight: Some(FightView {
@@ -397,7 +569,21 @@ mod tests {
         let won = Hud { bet: Some((Some(true), "Bet won   +$90".into(), "Dre wins. Crane pays you $190.".into())), ..Hud::default() };
         let lost = Hud { bet: Some((Some(false), "Bet lost   -$2500".into(), "Britt wins. Your money was on Nico.".into())), ..Hud::default() };
         let plain = Hud { note: None, ..keys.clone() };
-        for (name, hud) in [("fight", fight), ("menu", menu), ("crane", crane), ("keys", keys), ("plain", plain), ("open", open), ("skip", skip), ("won", won), ("lost", lost)] {
+        // As the evening hands them over in German.
+        crate::lang::set(1);
+        let german = Hud {
+            menu: Some(MenuView {
+                title: tr!("You vs {1}: your bet?", "Declan"),
+                sub: t("king before the bell, small after it").into(),
+                items: vec![(t("No bet").into(), t("purse only").into()), ("$100".into(), tr!("pays ${1}", 160)), ("$2500".into(), t("not enough cash").into()), (t("Back").into(), String::new())],
+                at: 1,
+                cash: Some(1062),
+            }),
+            pad: Buttons::PlayStation,
+            ..Hud::default()
+        };
+        crate::lang::set(0);
+        for (name, hud) in [("german", german), ("fight", fight), ("menu", menu), ("crane", crane), ("keys", keys), ("plain", plain), ("open", open), ("skip", skip), ("won", won), ("lost", lost)] {
             for (w, h) in [(2560.0, 1440.0), (1280.0, 800.0), (50.0, 50.0)] {
                 let mut out = String::new();
                 draw(&paper(w, h, &mut out), &hud);
