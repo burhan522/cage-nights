@@ -657,6 +657,7 @@ struct Rig {
     /// How the player behaves in a bout.
     fights: bool,
     gets_up: bool,
+    stays: bool,
     /// Punches all the time, whoever is there.
     hammers: bool,
     /// Seconds between the player's punches.
@@ -677,7 +678,7 @@ impl Rig {
         let sound = Arc::new(Sound::start(None, Path::new("/nowhere")));
         let mut show = Show::new(Game::new(Box::new(Fake(w.clone()))), sound, dir.clone(), seed);
         show.in_view = crate::show::SETTLED;
-        Self { w, show, set: Settings::default(), dir, t: 0.0, next_punch: 0.0, fights: true, gets_up: true, hammers: false, pace: 1.35 }
+        Self { w, show, set: Settings::default(), dir, t: 0.0, next_punch: 0.0, fights: true, gets_up: true, stays: false, hammers: false, pace: 1.35 }
     }
 
     fn step(&mut self, presses: &[Press]) {
@@ -714,7 +715,7 @@ impl Rig {
         }
         self.w.borrow_mut().no_punch = false;
         // Walks where the evening wants the player, on foot.
-        if let (Some(way), Some(ring)) = (self.show.way(), self.show.ring()) {
+        if let (Some(way), Some(ring)) = (self.show.way().filter(|_| !self.stays), self.show.ring()) {
             let mut w = self.w.borrow_mut();
             if w.things.contains_key(&ME) {
                 let at = w.me().at;
@@ -2057,4 +2058,78 @@ fn nothing_shows_while_the_game_loads() {
             assert!(if hour == 12 { r.show.hud.prompt.is_some() } else { r.show.busy() }, "{name} {hour}: {:?}", r.show.hud);
         }
     }
+}
+
+/// Not stepping in, or nobody coming, later in a survival run: the pot is paid, and nothing is promised that is not.
+#[test]
+fn a_run_called_off_keeps_its_pot() {
+    use crate::logic::career::pot;
+    for (name, beaten, hard, says, back) in [
+        ("none", 0, false, "Your money goes back.", 100),
+        ("one", 1, false, "The run is over.", 0),
+        ("round", 3, false, "Crane pays you the pot, $150.", pot(1, false)),
+        ("later", 7, true, "Crane pays you the pot, $700.", pot(2, true)),
+    ] {
+        let mut r = Rig::new(&format!("off{name}"));
+        let entry = if hard { 250 } else { 100 };
+        r.bring();
+        r.take(1 + hard as usize);
+        r.stays = beaten == 0;
+        r.take(0);
+        if beaten > 0 {
+            r.until("the bout", 120.0, |s| s.fighting());
+            r.stays = true;
+            r.show.end_run_with(beaten - 1, End::Win(Side::A, How::Points));
+            r.until("the end", 20.0, |s| !s.fighting());
+            // Out of the cage before the next one.
+            let c = r.show.ring().unwrap().centre;
+            (r.w.borrow_mut().me().at[0], r.w.borrow_mut().me().at[1]) = (c[0] + 7.0, c[1]);
+            if beaten % 3 == 0 {
+                r.until("the choice", 30.0, |s| s.hud.menu.is_some());
+                r.take(0);
+            }
+        }
+        r.until("the call", 400.0, |s| s.log.iter().any(|l| l.starts_with("called off: You did not step in.")));
+        let note = r.show.hud.note.clone().unwrap();
+        assert!(note.contains(says), "{name}: {note}");
+        r.run(4.0);
+        assert_eq!(r.w.borrow().cash, 5000 - entry + back, "{name}\n{}", r.show.log.join("\n"));
+        r.leave();
+        r.clean(name);
+        assert_eq!(r.w.borrow().cash, 5000 + r.show.career.earned, "{name}");
+    }
+}
+
+/// Another save is loaded with the pause flags up all the way: still nothing is shown, and no old request is carried over.
+#[test]
+fn a_load_out_of_the_pause_menu_is_a_load() {
+    let mut r = Rig::new("pauseload");
+    r.w.borrow_mut().hour = 12;
+    let place = &PLACES[1];
+    r.w.borrow_mut().paused = true;
+    r.input(Input { bring: true, ..Input::default() });
+    r.run(1.0);
+    r.w.borrow_mut().loading = true;
+    r.w.borrow_mut().me().at = [place.at[0] + 12.0 * place.door.cos(), place.at[1] + 12.0 * place.door.sin(), place.at[2] + 1.0];
+    r.run(5.0);
+    r.w.borrow_mut().loading = false;
+    r.w.borrow_mut().paused = false;
+    for _ in 0..((crate::show::SETTLED - 0.2) / DT) as u32 {
+        r.step(&[]);
+        assert!(r.show.hud.prompt.is_none() && r.show.hud.note.is_none() && !r.show.busy(), "{:?}", r.show.hud);
+    }
+    r.run(4.0);
+    assert!(r.show.hud.prompt.is_some() && !r.show.busy(), "{:?}", r.show.hud);
+}
+
+/// "Bring the cage here" and then a load: the old place is forgotten.
+#[test]
+fn a_search_does_not_outlive_a_load() {
+    let mut r = Rig::new("searchload");
+    r.input(Input { bring: true, ..Input::default() });
+    r.w.borrow_mut().loading = true;
+    r.run(3.0);
+    r.w.borrow_mut().loading = false;
+    r.run(12.0);
+    assert!(!r.show.busy(), "{}", r.show.log.join("\n"));
 }

@@ -441,6 +441,11 @@ impl Show {
         if !self.closed && self.stage.up() && (self.game.loading() || !held && self.stage.swept_away(&mut self.game, dt)) {
             self.finish("another save is being loaded");
         }
+        // Another save can be loaded with the pause flags up all the way.
+        if !self.stage.up() && self.game.loading() {
+            self.in_view = 0.0;
+            self.asked = (false, false);
+        }
         // No clock, no word, no order while the game stands still.
         if held {
             return;
@@ -450,6 +455,10 @@ impl Show {
             self.stage.sweep(&mut self.game, dt);
             self.sound.mix(|m| m.on = false);
             self.quiet();
+            // A place that was looked for belongs to where the player was.
+            if self.search.take().is_some() | self.ready.take().is_some() {
+                self.log.push("the search for a place ends: the world was out of sight".into());
+            }
             self.hud = Hud::default();
             self.slow = 0.0;
             return;
@@ -1651,7 +1660,7 @@ impl Show {
         self.mode = Mode::CallIn { t, swaps };
         if let Some(slot) = lost {
             if swaps >= 2 {
-                self.call_off("Nobody showed up. Your money goes back.");
+                self.call_off("Nobody showed up.", true);
                 return;
             }
             // Somebody else with another body steps in.
@@ -1692,7 +1701,7 @@ impl Show {
                 self.announce(cue);
             }
         } else if t > 70.0 {
-            self.call_off("Nobody showed up. Your money goes back.");
+            self.call_off("Nobody showed up.", true);
         } else if t > 2.0 && !self.side {
             self.note("They are coming...", 0.5);
         }
@@ -1733,7 +1742,7 @@ impl Show {
     /// The door stands open. Nobody is put anywhere: the player walks, and so does everybody else.
     fn walk_in(&mut self, t: f32, there: f32, dt: f32) {
         let Some(fights) = self.card.as_ref().map(Card::with_player) else {
-            self.call_off("The bout is off.");
+            self.call_off("The bout is off.", true);
             return;
         };
         let right = if fights {
@@ -1751,7 +1760,7 @@ impl Show {
             }
             self.mode = Mode::Intro { t: 0.0, spoke: false };
         } else if t > 180.0 {
-            self.call_off(if fights { "You did not step in. Your money goes back." } else { "The cage was not cleared. Your money goes back." });
+            self.call_off(if fights { "You did not step in." } else { "The cage was not cleared." }, !fights);
         } else if !right && (!self.side || self.away < 8.0) {
             self.note(if fights { "Walk through the gate, into the cage." } else { "Step out of the cage and watch." }, 0.5);
         }
@@ -1798,15 +1807,35 @@ impl Show {
         card.slots().map(|w| w.map_or("You".to_owned(), |w| f[w].name.clone()))
     }
 
-    fn call_off(&mut self, text: &str) {
+    /// `ours`: it was not the player who let it come to this.
+    fn call_off(&mut self, text: &str, ours: bool) {
         self.log.push(format!("called off: {text}"));
         if self.side {
             self.no_strangers(30.0);
             return;
         }
-        self.refund();
-        self.announce("no_contest");
-        self.step_away(text, false);
+        let under_way = matches!(self.card, Some(Card::Gauntlet { .. })) && self.run.beaten > 0;
+        let text = if self.career.open_bet > 0 {
+            self.refund();
+            self.announce("no_contest");
+            format!("{text} Your money goes back.")
+        } else if under_way && self.run.cleared() > 0 {
+            // The entry is spent by now, the pot of the cleared rounds is not.
+            format!("{text} Crane pays you the pot, ${}.", self.pay_out())
+        } else {
+            self.announce("no_contest");
+            if under_way && ours {
+                let fee = fee(self.run.hard);
+                self.career.earned += fee;
+                self.owe(fee);
+                format!("{text} Your money goes back.")
+            } else if under_way {
+                format!("{text} The run is over.")
+            } else {
+                text.to_owned()
+            }
+        };
+        self.step_away(&text, false);
         self.note(text, 5.0);
     }
 
@@ -1880,7 +1909,7 @@ impl Show {
 
     fn fight(&mut self, dt: f32, input: &Input) {
         let (Some(mut bout), Some(card)) = (self.bout.take(), self.card.clone()) else {
-            self.call_off("The bout is off.");
+            self.call_off("The bout is off.", true);
             return;
         };
         self.stage.live = bout.phase == Phase::Fight && bout.over().is_none();
