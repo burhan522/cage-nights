@@ -1069,6 +1069,12 @@ fn the_cage_stands_before_anybody_arrives() {
     r.run(3.0);
     assert_eq!(r.show.hud.wants, Wants::Nothing);
     assert!(r.show.hud.prompt.as_ref().is_some_and(|p| p.1.contains("22:00")), "{:?}", r.show.hud);
+    // In a car as well: getting out would not help.
+    r.w.borrow_mut().vehicle = true;
+    r.run(1.0);
+    assert!(r.show.hud.prompt.as_ref().is_some_and(|p| p.1.contains("22:00")), "{:?}", r.show.hud);
+    r.w.borrow_mut().vehicle = false;
+    r.run(1.0);
     r.step(&[Press::Use]);
     r.run(1.0);
     assert!(!r.show.busy());

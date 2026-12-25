@@ -1043,14 +1043,15 @@ impl Show {
     fn not_now(&mut self, h: crate::game::Handle) -> Option<&'static str> {
         if self.game.dead(h) || self.game.faded() {
             Some("Not now.")
+        } else if !self.open_now() {
+            // Before anything the player could do something about: leaving the car would not open the place.
+            Some("Closed. Fights from 22:00 to 6:00.")
         } else if self.game.in_vehicle(h) {
             Some("Get out of the vehicle first.")
         } else if self.game.wanted(h) > 0 {
             Some("Lose the cops first.")
         } else if self.game.on_mission() {
             Some("Finish what you are doing first.")
-        } else if !self.open_now() {
-            Some("Fights from 22:00 to 6:00. Come back then.")
         } else {
             None
         }
