@@ -39,6 +39,9 @@ const FIRM: f32 = 1.4;
 const REF_ROOM: f32 = 2.4;
 /// Closer than this, and in front, a punch of the player could land on the referee.
 const REF_REACH: f32 = 2.2;
+/// In front of the player, radians to either side. Wider for the referee: a swing may turn the player a little.
+const FOE_AHEAD: f32 = 0.87;
+const REF_AHEAD: f32 = 1.75;
 /// Real health of a fighter. High, so the game never decides a bout by itself.
 pub const TOUGH: i32 = 1500;
 /// Middle of a standing body above the ground.
@@ -1562,11 +1565,11 @@ impl Stage {
             return;
         }
         let looks = game.heading(me);
-        let aside = |to: V3| ((heading(at, to) - looks + 540.0).rem_euclid(360.0) - 180.0).abs();
+        let aside = |to: V3| turn(heading(at, to), looks);
         let foe = self.fighters.iter().flatten().filter(|p| p.h != me).filter_map(|p| game.position(p.h)).map(|f| (flat(f, at), aside(f))).min_by(|a, b| a.0.total_cmp(&b.0));
         // The opponent takes the punch when nearer and in front.
-        let taken = foe.is_some_and(|(d, off)| d + 0.25 < far && off < 50.0);
-        if !taken && (far < 0.9 || aside(h) < 75.0) {
+        let taken = foe.is_some_and(|(d, off)| d + 0.25 < far && off < FOE_AHEAD);
+        if !taken && (far < 0.9 || aside(h) < REF_AHEAD) {
             game.no_punch();
         }
     }

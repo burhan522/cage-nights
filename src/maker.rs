@@ -177,6 +177,13 @@ impl Maker {
         self.get((tagged & 0x00FF_FFFF_FFFF_FFFF) as usize)
     }
 
+    fn let_go(&mut self, h: &mut Held) {
+        // SAFETY: the game's own function on a holder it filled itself, and only once per hold.
+        if unsafe { self.mem.call_win64(self.base + UNPIN.0, &[h.holder.as_mut_ptr() as u64, 0]) }.is_err() {
+            self.fits = Some(false);
+        }
+    }
+
     pub fn look(&mut self, ticket: u64) -> Made {
         let Some(i) = self.held.iter().position(|h| h.ticket == ticket) else { return Made::Lost };
         let task = self.task(self.held[i].holder[0] as u32);
@@ -185,13 +192,25 @@ impl Maker {
             return Made::Wait;
         }
         let mut h = self.held.swap_remove(i);
-        // SAFETY: as above, and only once per hold.
-        if unsafe { self.mem.call_win64(self.base + UNPIN.0, &[h.holder.as_mut_ptr() as u64, 0]) }.is_err() {
-            self.fits = Some(false);
-        }
+        self.let_go(&mut h);
         match done {
             Some(t) if t[4] == 0 => Handle([t[5], t[6]]).some().map_or(Made::Lost, Made::Here),
             _ => Made::Lost,
+        }
+    }
+}
+
+/// Orders still under way when the mod is switched off: the game may clear their tasks away again.
+impl Drop for Maker {
+    fn drop(&mut self) {
+        // Letting go works only on one of the game's own threads, and not after it failed once.
+        if self.held.is_empty() || self.fits != Some(true) || self.mem.title_tls_block() == 0 {
+            return;
+        }
+        for mut h in std::mem::take(&mut self.held) {
+            if self.fits == Some(true) {
+                self.let_go(&mut h);
+            }
         }
     }
 }

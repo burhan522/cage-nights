@@ -1549,13 +1549,19 @@ impl Show {
         self.begin(Card::Gauntlet { who, hard });
     }
 
-    fn cash_out(&mut self) {
+    /// Pays the pot and ends the run.
+    fn pay_out(&mut self) -> i64 {
         let sum = pot(self.run.cleared(), self.run.hard);
         self.career.earned += sum;
         self.owe(sum);
         self.log.push(format!("{}: {} beaten, pot {sum}", self.run.name(), self.run.beaten));
         self.run = Run::default();
         self.announce("cash_out");
+        sum
+    }
+
+    fn cash_out(&mut self) {
+        let sum = self.pay_out();
         self.banner(format!("${sum}"), "Take it and run.", 4.0);
         self.show(Page::Main);
     }
@@ -1677,6 +1683,14 @@ impl Show {
         }
     }
 
+    /// Ends the running bout of a survival run with this result, with so many beaten before it.
+    #[cfg(test)]
+    pub fn end_run_with(&mut self, beaten: u32, end: End) -> u32 {
+        self.run.beaten = beaten;
+        self.settle(end);
+        self.run.beaten
+    }
+
     /// The clock of a round runs.
     #[cfg(test)]
     pub fn trading(&self) -> bool {
@@ -1748,9 +1762,9 @@ impl Show {
         }
     }
 
-    fn run_label(&self, over: bool) -> String {
-        // After the bell the count has already moved on.
-        let n = if over { self.run.beaten.saturating_sub(1) } else { self.run.beaten };
+    fn run_label(&self, won: bool) -> String {
+        // After a win the count has already moved on.
+        let n = if won { self.run.beaten.saturating_sub(1) } else { self.run.beaten };
         let (round, k) = (n / PER_ROUND + 1, n % PER_ROUND + 1);
         let pot = pot(round - 1, self.run.hard);
         if pot > 0 { format!("Round {round}   {k} of {PER_ROUND}   pot ${pot}") } else { format!("Round {round}   {k} of {PER_ROUND}") }
@@ -2087,6 +2101,7 @@ impl Show {
         });
         let names = self.names(&card);
         let mut next = None;
+        let mut all_done = false;
         let mut small = how.to_owned();
         if let End::NoContest(why) = end {
             self.log.push(format!("no contest: {why}"));
@@ -2171,6 +2186,12 @@ impl Show {
                         self.log.push(format!("{} lost after {}", self.run.name(), self.run.beaten));
                         small = format!("{how}   the pot is gone");
                         self.run = Run::default();
+                    } else if winner.is_none() {
+                        // Nobody was beaten: the same place in the round again, against somebody else, as hurt as before.
+                        self.run.hp = self.bout.as_ref().map_or(self.run.hp, |b| b.c[0].hp).clamp(10.0, PLAYER_HP);
+                        self.log.push(format!("{}: a draw, still {} beaten", self.run.name(), self.run.beaten));
+                        small = "Nobody wins. Once more.".into();
+                        next = Some(Page::Go);
                     } else {
                         self.speaks(*who, Cue::Lose);
                         self.run.beaten += 1;
@@ -2182,14 +2203,17 @@ impl Show {
                         *best = (*best).max(self.run.beaten / PER_ROUND);
                         next = Some(if round_done { Page::Next } else { Page::Go });
                         if !self.run.hard && self.run.cleared() >= SURVIVAL_ROUNDS {
-                            self.cash_out();
-                            next = None;
+                            let sum = self.pay_out();
+                            all_done = true;
+                            small = format!("${sum}. Take it and run.");
+                            next = Some(Page::Main);
                         }
                     }
                 }
             }
         }
         let title = match winner {
+            _ if all_done => "Survival complete".to_owned(),
             Some(Side::A) if card.with_player() => "You win".to_owned(),
             Some(Side::B) if card.with_player() => "You lose".to_owned(),
             Some(w) => format!("{} wins", names[w.i()]),
@@ -2222,7 +2246,7 @@ impl Show {
                 hp: [0, 1].map(|i| (b.c[i].hp / b.c[i].max).clamp(0.0, 1.0)),
                 tank: [0, 1].map(|i| (b.c[i].tank / 100.0).clamp(0.0, 1.0)),
                 downs: [b.c[0].downs, b.c[1].downs],
-                round: if b.rules.rounds == 1 { self.run_label(b.over().is_some()) } else { format!("Round {} of {}", b.round, b.rules.rounds) },
+                round: if b.rules.rounds == 1 { self.run_label(matches!(b.over(), Some(End::Win(Side::A, _)))) } else { format!("Round {} of {}", b.round, b.rules.rounds) },
                 clock: if let Phase::Break(t) = b.phase { t } else { b.clock.max(0.0) },
                 player: card.with_player(),
             }),

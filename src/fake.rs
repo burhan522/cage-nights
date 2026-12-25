@@ -4,7 +4,7 @@ use crate::commands::{self as c, Cmd};
 use crate::game::{Backend, Game, Handle, Made, Order, joaat};
 use crate::logic::bout::{End, How, Side};
 use crate::logic::career;
-use crate::logic::ring::{V3, flat, heading};
+use crate::logic::ring::{V3, flat, heading, turn};
 use crate::logic::rng::Rng;
 use crate::logic::roster::{CROWD, fighters};
 use crate::places::PLACES;
@@ -252,7 +252,7 @@ impl World {
         }
         // Whoever is nearest in front takes it.
         let looks = self.things[&ME].heading;
-        let front = |t: &Thing| ((heading(me, t.at) - looks + 540.0).rem_euclid(360.0) - 180.0).abs() < 60.0;
+        let front = |t: &Thing| turn(heading(me, t.at), looks) < 1.05;
         let foe = self.things.iter().filter(|(i, t)| **i != ME && !t.object && flat(t.at, me) < 1.7 && front(t)).min_by(|a, b| flat(a.1.at, me).total_cmp(&flat(b.1.at, me))).map(|(i, _)| *i);
         if let Some(t) = foe.and_then(|f| self.things.get_mut(&f)) {
             t.health -= power;
@@ -1453,6 +1453,74 @@ fn an_empty_wallet_is_told() {
     let m = r.show.hud.menu.clone().unwrap();
     assert!(m.cash == Some(62) && r.show.hud.note.as_ref().is_some_and(|n| n.contains("$62")), "{:?}", r.show.hud);
     assert!(r.show.log.iter().any(|l| l.contains("only 62")));
+}
+
+/// With the back to the referee the fists are free, however close he is.
+#[test]
+fn the_referee_behind_the_player_blocks_no_punch() {
+    let mut r = Rig::new("behind");
+    r.bring();
+    r.take(0);
+    r.take(0);
+    r.until("the bout", 90.0, |s| s.fighting());
+    r.fights = false;
+    let (mut behind, mut front) = ((0, 0), (0, 0));
+    for i in 0..600 {
+        {
+            let mut w = r.w.borrow_mut();
+            let Some(him) = w.things.values().find(|t| REFEREES.contains(&t.model)).map(|t| t.at) else { break };
+            // The opponent is out of the way: only the referee counts.
+            let me = w.me();
+            me.at = [him[0] + 1.3, him[1], him[2]];
+            me.heading = heading(me.at, him) + if i % 2 == 0 { std::f32::consts::PI } else { 0.0 };
+        }
+        r.step(&[]);
+        if !r.show.fighting() {
+            break;
+        }
+        let w = r.w.borrow();
+        let Some(him) = w.things.values().find(|t| REFEREES.contains(&t.model)).map(|t| t.at) else { break };
+        let me = &w.things[&ME];
+        if !(0.95..2.1).contains(&flat(me.at, him)) {
+            continue;
+        }
+        let count = if turn(heading(me.at, him), me.heading) > 2.5 { &mut behind } else { &mut front };
+        count.0 += 1;
+        count.1 += w.no_punch as u32;
+    }
+    println!("behind {behind:?}, in front {front:?}");
+    assert!(behind.0 > 50 && front.0 > 50, "behind {behind:?}, in front {front:?}");
+    assert_eq!(behind.1, 0, "punches blocked with the referee behind");
+    assert!(front.1 * 2 > front.0, "in front {front:?}");
+}
+
+/// A draw in Survival beats nobody, and the end of the last round pays and says so.
+#[test]
+fn a_draw_is_no_win_and_the_last_round_pays() {
+    let into = |name: &str| {
+        let mut r = Rig::new(name);
+        r.bring();
+        r.take(1);
+        r.take(0);
+        r.until("the bout", 120.0, |s| s.fighting());
+        r
+    };
+    let mut r = into("draw");
+    assert_eq!(r.show.end_run_with(17, End::Draw), 17);
+    assert_eq!(r.w.borrow().cash, 5000 - 100);
+    assert_eq!(r.show.hud.banner.clone().unwrap(), ("Draw".to_owned(), "Nobody wins. Once more.".to_owned()));
+    // On with somebody else, at no further cost.
+    r.until("the end", 20.0, |s| !s.fighting());
+    r.until("the next bout", 120.0, |s| s.fighting());
+    assert_eq!(r.w.borrow().cash, 5000 - 100);
+
+    let mut r = into("last");
+    let sum = crate::logic::career::pot(crate::logic::career::SURVIVAL_ROUNDS, false);
+    assert_eq!(r.show.end_run_with(17, End::Win(Side::A, How::Points)), 0);
+    assert_eq!(r.show.hud.banner.clone().unwrap(), ("Survival complete".to_owned(), format!("${sum}. Take it and run.")));
+    r.run(5.0);
+    assert_eq!(r.w.borrow().cash, 5000 - 100 + sum, "paid once");
+    r.until("Crane's menu", 10.0, |s| s.hud.menu.is_some());
 }
 
 /// Three opponents a round without a question in between, then the choice between the money and more.

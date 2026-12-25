@@ -23,8 +23,8 @@ The mod keeps the score itself, so it also works with god mode. A bout that brea
 
 **Install.** Take the zip from the releases page and put the folder `cage-nights` into PengVIn's mods folder, or install it from the mod browser. VISE has to be on. Only for title build 1.0.2.1.
 
-**Build.** `./build.sh`. Needs a C++ compiler. The voices come with the release zip and not with the source; without them there are subtitles.
+**Build.** `./build.sh`. The voices come with the release zip and not with the source; without them there are subtitles.
 
-**Older versions.** Everything up to 0.6.3 was a different mod under this name. 1.0.0 is written anew and does not read its saves.
+**Older versions.** Everything up to 0.6.3 was a different mod under this name, which started out from [Fight Club VI](https://github.com/eyedeuh/Fight-Club-VI) by eyedeuh. 1.0.0 is written anew and does not read its saves.
 
 GPL-3.0-or-later. Who made what: `CREDITS.md`.
